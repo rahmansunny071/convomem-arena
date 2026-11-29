@@ -1,0 +1,83 @@
+# Changes here will be overwritten by Copier; do not edit manually
+_commit: v0.17.0
+_src_path: gh:rahmansunny071/amplifactory
+actions_agent: none
+agent_context: 'A Prime Intellect verifiers v1 environment (Environments Hub: `memcova/convomem-arena`)
+    that turns
+
+    Salesforce ConvoMem into memory tasks for evaluation and RL, plus `vellum_eval`,
+    which scores a
+
+    Vellum personal assistant''s own memory on the same tasks. Python ≥3.11.
+
+
+    The repo has two parts, and both matter. (1) **The environment**: `convomem_arena/`
+    is a verifiers
+
+    package. The taskset ID `convomem-arena` maps to `import convomem_arena`, whose
+    `__all__` lists
+
+    `ConvoMemTaskset` (`taskset.py`); `pyproject.toml` (name, version, `tags`, dependencies,
+    hatch
+
+    wheel layout) and `README.md` (the Hub listing) are what the Hub publishes. Memory
+    modes
+
+    `context` / `tools` (`servers/memory.py`, an MCP memory server) / `files`; scoring
+    with ConvoMem''s
+
+    official RIGHT/WRONG judges (`judges.py`) or the optional `exact_match.py`; dataset
+    loading and
+
+    mixing in `data.py`. (2) **Tooling around it**: `vellum_eval/` (live a Vellum
+    instance through a
+
+    persona''s history, then ask and judge), `judge_check/` and `data_check/` (quality
+    checkers), and
+
+    `scripts/vellum_adapter.py`. Docs are a MkDocs site in `docs/` (`mkdocs.yml`).'
+author_email: rahmansunny071@gmail.com
+author_name: Sajjadur Rahman
+cli_name: ''
+description: 'ConvoMem conversational-memory tasks: answer questions about a user''s
+    past conversations, delivered in context, through memory tools, or as files (official
+    ConvoMem LLM judges).'
+design_risks: privacy and data (no secrets, personal data or dataset rows in the repo),
+    licensing of data and dependencies, verifiers/Hub compatibility (the taskset must
+    still load and validate), new or heavy dependencies (prefer optional extras),
+    docs impact
+extra_hard_rules: "- The environment must stay a valid, publishable verifiers v1 package:\
+    \ `convomem_arena/__init__.py`\n  keeps `ConvoMemTaskset` in `__all__`, and changes\
+    \ to `pyproject.toml`'s name, `tags`,\n  dependencies or wheel layout, or to the\
+    \ README's Hub-facing content, need the approved design to\n  say so. Keep `vf-validate\
+    \ convomem-arena --only-setup` working.\n- Never publish to the Environments Hub\
+    \ (`prime env push`) or run `prime` commands that change\n  anything; publishing\
+    \ is the maintainer's step. Never ask for or use `PRIME_API_KEY`.\n- Judges, the\
+    \ agent client and the Vellum client stay injectable; tests use fakes (`FakeSource`,\n\
+    \  fake judges) and never reach Hugging Face, a model endpoint or a Vellum instance.\n\
+    - Never commit ConvoMem dataset rows or downloaded data beyond small hand-written\
+    \ fixtures, and\n  never commit eval outputs (`outputs/`).\n- `vellum_eval` runs\
+    \ only against a dedicated, freshly hatched test instance, never the\n  maintainer's\
+    \ personal assistant: its build restores snapshots over the instance's workspace."
+homepage: https://sajjadur.net/
+issue_areas:
+- taskset
+- judges
+- memory-server
+- exact-match
+- vellum-eval
+- quality-checks
+- docs
+- tests
+- ci
+- none
+maintainer_github: rahmansunny071
+package_name: convomem_arena
+project_name: convomem-arena
+python_min: '3.11'
+python_versions:
+- '3.11'
+- '3.12'
+real_data_access: allowed
+release_phase: mvp
+ruff_version: 0.17.4

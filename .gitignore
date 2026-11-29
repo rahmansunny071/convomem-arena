@@ -9,3 +9,7 @@ scrollcraft/builds/*/lab/
 scrollcraft/builds/*/package*.json
 scrollcraft/lab/
 site/
+dist/
+build/
+# factory skill run logs (local, may include token counts)
+.factory/runs/

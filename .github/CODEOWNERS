@@ -1,0 +1,3 @@
+# Every PR into the default branch needs your approval: the "Protect main" ruleset requires a code owner's
+# review, so no workflow token, bot or agent can approve a PR into a merge.
+* @rahmansunny071

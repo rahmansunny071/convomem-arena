@@ -29,3 +29,5 @@ uv run vf-run convomem-arena -n 6 -r 1 -m fake \
   --env.taskset.task.judge.base-url http://127.0.0.1:8765/v1 --env.taskset.task.judge.api-key-var FAKE_KEY \
   --env.agent.harness.id null --env.agent.runtime.type subprocess --env.taskset.task.memory-mode tools
 ```
+
+Changes come in through the agent factory; see [How this repo is built](factory.md). Its definition of "checks pass" (in `CLAUDE.md`) is the same as CI: `uvx ruff@0.17.4 format --check .`, `uvx ruff@0.17.4 check .`, `uv run --no-sync pytest -q`, and `uv run --no-sync mkdocs build --strict`.
