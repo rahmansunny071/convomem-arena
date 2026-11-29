@@ -46,10 +46,13 @@ def fake_chat(calls):
     def chat_fn(endpoint, prompt):
         calls.append((endpoint.model, prompt[:20]))
         if endpoint.model == "judge":
-            return "RIGHT" if "Lisbon" in prompt or "no dog" in prompt.lower() else "WRONG"
+            # RIGHT only when the model's own reply (not just the gold answer) reached the judge.
+            return "RIGHT" if "You live in Lisbon." in prompt else "WRONG"
         if prompt == "FAIL":
             raise ConnectionError("server down")
-        return "You live in Lisbon." if "city" in prompt else "I don't know about a dog."
+        if "city" in prompt:
+            return "<think>Maybe Porto, the old city.</think>You live in Lisbon."
+        return "I don't know about a dog."
 
     return chat_fn
 
@@ -79,6 +82,7 @@ def test_score_and_summary(tmp_path, rows_file, capsys):
             str(out),
         ],
         chat_fn=fake_chat(calls),
+        model_fn=fake_chat(calls),
     )
     summary = json.loads((out / "summary.json").read_text())
     assert summary["categories"]["changing_facts"] == {
@@ -91,6 +95,7 @@ def test_score_and_summary(tmp_path, rows_file, capsys):
     assert summary["model"] == "base" and summary["judge_model"] == "judge"
     replies = [json.loads(x) for x in (out / "replies.jsonl").read_text().splitlines()]
     assert replies[2]["right"] is None and replies[2]["error"].startswith("model:")
+    assert replies[0]["reply"] == "You live in Lisbon."  # the think block is dropped
     # The model saw the context-mode prompt; the judge saw the official judge prompt.
     assert ("base", ROWS[0]["prompt"][:20]) in calls
     assert sum(1 for m, _ in calls if m == "judge") == 2
@@ -103,7 +108,7 @@ def test_judge_errors_count_as_errors():
 
     model = score_export.JudgeEndpoint("http://127.0.0.1:8080/v1", "base")
     judge = score_export.JudgeEndpoint("http://127.0.0.1:11434/v1", "judge")
-    results = score_export.score_rows(ROWS[:1], model, judge, chat_fn)
+    results = score_export.score_rows(ROWS[:1], model, judge, chat_fn, chat_fn)
     assert results[0]["right"] is None and results[0]["error"].startswith("judge:")
     assert score_export.summarize(results, {})["categories"]["changing_facts"]["errors"] == 1
 
@@ -114,7 +119,7 @@ def test_remote_endpoints_refused(tmp_path, rows_file, flag):
     argv += ["--model-url", "http://127.0.0.1:8080/v1"]
     argv += [flag, "https://api.example.com/v1"]
     with pytest.raises(SystemExit, match="loopback"):
-        score_export.main(argv, chat_fn=fake_chat([]))
+        score_export.main(argv, chat_fn=fake_chat([]), model_fn=fake_chat([]))
 
 
 def test_out_inside_repo_and_missing_rows_refused(tmp_path, rows_file):
@@ -131,3 +136,9 @@ def test_out_inside_repo_and_missing_rows_refused(tmp_path, rows_file):
 
 def test_limit_per_file(tmp_path, rows_file):
     assert len(score_export.read_rows([rows_file], limit=2)) == 2
+
+
+def test_strip_think():
+    assert score_export.strip_think("<think>a\nb</think>\n Answer") == "Answer"
+    assert score_export.strip_think("<think>cut off before the answer") == ""
+    assert score_export.strip_think("Plain answer") == "Plain answer"

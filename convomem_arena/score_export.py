@@ -10,7 +10,8 @@ the official ConvoMem judge for its category (`judge_client.judge_answer`, local
 
 Writes `<out>/replies.jsonl` (id, category, persona, reply, right, error) and `<out>/summary.json`:
 per-category `n` (all rows), `right`, `errors` (no reply or no verdict) and `accuracy`, where
-errors count as wrong. Both endpoints must be on this machine (loopback), so scoring never reaches
+errors count as wrong (so `n` includes them, unlike `vellum_eval`'s summary). A `<think>` block in
+a reply is dropped before judging, and replies are capped at `--max-tokens` (1024). Both endpoints must be on this machine (loopback), so scoring never reaches
 a paid API, and the output folder must be outside this repository.
 """
 
@@ -18,8 +19,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from convomem_arena.judge_client import ChatFn, JudgeEndpoint, chat, judge_answer
@@ -27,6 +30,29 @@ from convomem_arena.train_export import _inside_repo
 from convomem_arena.vellum_eval.run import arena_version
 
 SUMMARY_SCHEMA = 1
+THINK_RE = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
+
+
+def strip_think(reply: str) -> str:
+    """Drop a reasoning block (`<think>...</think>`) so the judge grades the answer only."""
+    return THINK_RE.sub("", reply).strip()
+
+
+def model_chat(endpoint: JudgeEndpoint, prompt: str, max_tokens: int = 1024) -> str:
+    """The model under test: one user message, greedy, with room for the answer."""
+    body = {
+        "model": endpoint.model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": endpoint.temperature,
+        "max_tokens": max_tokens,
+    }
+    req = urllib.request.Request(
+        endpoint.base_url.rstrip("/") + "/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=endpoint.timeout_s) as resp:
+        return json.loads(resp.read())["choices"][0]["message"]["content"] or ""
 
 
 def is_loopback(url: str) -> bool:
@@ -52,13 +78,17 @@ def score_rows(
     model: JudgeEndpoint,
     judge: JudgeEndpoint,
     chat_fn: ChatFn = chat,
+    model_fn: ChatFn = model_chat,
 ) -> list[dict]:
-    """One result per row: the reply and the judge's verdict (None when either step failed)."""
+    """One result per row: the reply and the judge's verdict (None when either step failed).
+
+    `model_fn` asks the model under test, `chat_fn` the judge.
+    """
     results = []
     for i, row in enumerate(rows, 1):
         out = {"id": row["id"], "category": row["category"], "persona": row.get("persona")}
         try:
-            reply = chat_fn(model, row["prompt"])
+            reply = strip_think(model_fn(model, row["prompt"]))
         except Exception as err:  # noqa: BLE001 - recorded per row
             out.update(reply="", right=None, error=f"model: {type(err).__name__}: {err}"[:300])
             results.append(out)
@@ -104,7 +134,9 @@ def summarize(results: list[dict], meta: dict) -> dict:
     }
 
 
-def main(argv: list[str] | None = None, chat_fn: ChatFn = chat) -> None:
+def main(
+    argv: list[str] | None = None, chat_fn: ChatFn = chat, model_fn: ChatFn | None = None
+) -> None:
     p = argparse.ArgumentParser(prog="convomem_arena.score_export")
     p.add_argument("--rows", nargs="+", required=True, help="train_export JSONL files")
     p.add_argument("--model-url", required=True, help="OpenAI-compatible endpoint of the model")
@@ -112,6 +144,7 @@ def main(argv: list[str] | None = None, chat_fn: ChatFn = chat) -> None:
     p.add_argument("--judge-model", default="qwen3:30b-a3b")
     p.add_argument("--judge-url", default="http://127.0.0.1:11434/v1")
     p.add_argument("--limit", type=int, help="first N rows of each file")
+    p.add_argument("--max-tokens", type=int, default=1024, help="reply length cap for the model")
     p.add_argument("--out", required=True, help="output folder, outside this repository")
     args = p.parse_args(argv)
     for name, url in (("--model-url", args.model_url), ("--judge-url", args.judge_url)):
@@ -128,7 +161,12 @@ def main(argv: list[str] | None = None, chat_fn: ChatFn = chat) -> None:
     model = JudgeEndpoint(args.model_url, args.model, temperature=0.0)
     judge = JudgeEndpoint(args.judge_url, args.judge_model)
     started = time.time()
-    results = score_rows(rows, model, judge, chat_fn)
+    if model_fn is None:
+
+        def model_fn(endpoint: JudgeEndpoint, prompt: str) -> str:
+            return model_chat(endpoint, prompt, args.max_tokens)
+
+    results = score_rows(rows, model, judge, chat_fn, model_fn)
     out.mkdir(parents=True, exist_ok=True)
     (out / "replies.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"

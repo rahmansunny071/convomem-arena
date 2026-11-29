@@ -72,7 +72,8 @@ python -m convomem_arena.score_export --rows <scratch>/test-export/changing_fact
 Each row's `prompt` is the exact `context`-mode prompt, so this is the `context`-mode eval for
 those items. Every reply is graded with the official judge for its category (local Ollama
 `qwen3:30b-a3b` by default; `--judge-model`, `--judge-url`). `--limit N` scores the first N rows of
-each file.
+each file. A `<think>` block in a reply is dropped before judging, and replies are capped at
+`--max-tokens` (1024).
 
 | Output | What it holds |
 |---|---|
