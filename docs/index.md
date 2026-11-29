@@ -7,6 +7,8 @@ hide:
 
 # convomem-arena
 
+<p class="cma-built-with" markdown>:material-factory: Built with [amplifactory](https://github.com/rahmansunny071/amplifactory) · [How this repo is built](reference/factory.md)</p>
+
 convomem-arena turns [Salesforce ConvoMem](https://huggingface.co/datasets/Salesforce/ConvoMem) ([paper](https://arxiv.org/abs/2511.10523), [reference code](https://github.com/SalesforceAIResearch/ConvoMem)) into tasks for evaluation and reinforcement learning. Each task asks a question about a user's earlier conversations with an assistant: a fact the user stated, something the assistant recommended, a detail that later changed, a preference to respect, or something that was never said at all. The answer is buried in a history that also holds many unrelated conversations from the same person.
 
 The same tasks reach the agent in three ways, so you can measure **long-context recall** and **agentic memory use** on identical data:
