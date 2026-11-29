@@ -32,6 +32,7 @@ from convomem_arena.data import (
     EvidenceItem,
     EvidenceStream,
     HubSource,
+    LocalSource,
     format_context,
     format_conversation,
     mix,
@@ -187,16 +188,23 @@ class ConvoMemConfig(vf.TasksetConfig):
     """Seeds the item order and every mix."""
     repo_id: str = REPO_ID
     revision: str = REVISION
+    local_root: str | None = None
+    """Folder with a ConvoMem-layout dataset (`<local_root>/core_benchmark/...`); when set it is
+    read instead of `repo_id`/`revision` and nothing is downloaded. A relative path resolves
+    against the working directory."""
     task: ConvoMemTaskConfig = ConvoMemTaskConfig()
 
 
 class ConvoMemTaskset(vf.Taskset[ConvoMemTask, ConvoMemConfig]):
     def load(self) -> Iterator[ConvoMemTask]:
         """Tasks interleaved across categories (and evidence counts within a category),
-        so a small `-n` already covers every category. Files download lazily."""
-        stream = EvidenceStream(
-            HubSource(self.config.repo_id, self.config.revision), self.config.seed
-        )
+        so a small `-n` already covers every category. Hub files download lazily; a
+        `local_root` dataset is read from disk."""
+        if self.config.local_root:
+            source = LocalSource(self.config.local_root)
+        else:
+            source = HubSource(self.config.repo_id, self.config.revision)
+        stream = EvidenceStream(source, self.config.seed)
         items = round_robin(
             [stream.category_items(c, self.config.evidence_counts) for c in self.config.categories]
         )

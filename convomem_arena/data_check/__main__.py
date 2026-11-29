@@ -3,12 +3,16 @@
     python -m convomem_arena.data_check --out outputs/data-check/run1
     python -m convomem_arena.data_check --out outputs/data-check/full --files-per-folder 1000 \
         --items-per-file 1000 --filler-personas 100      # the whole dataset (large download)
+    python -m convomem_arena.data_check --local path/to/dataset --out reports/
+        # a ConvoMem-layout folder on disk (e.g. from pensieve-traces); nothing is downloaded
 
 Samples items across many personas (a few per persona file, in every category and
 evidence-count folder), runs the checks in `checks.py`, and writes `report.md`,
 `flags.jsonl` (every item and its flags) and `review.md` (flagged items with their text,
 for a human to confirm or dismiss). Filler checks download each sampled persona's
-filler file (~5.6 MB); `--filler-personas` caps how many.
+filler file (~5.6 MB); `--filler-personas` caps how many. With `--local DIR` the files are
+read from `DIR/core_benchmark/...`; a missing category folder is skipped, and a persona with
+no filler file is skipped for the filler checks (and not counted in the report).
 """
 
 from __future__ import annotations
@@ -19,7 +23,14 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from convomem_arena.data import CATEGORIES, EVIDENCE_ROOT, FILLER_ROOT, HubSource
+from convomem_arena.data import (
+    CATEGORIES,
+    EVIDENCE_ROOT,
+    FILLER_ROOT,
+    HubSource,
+    LocalSource,
+    Source,
+)
 from convomem_arena.data_check.checks import (
     CHECKS,
     Conv,
@@ -34,7 +45,7 @@ from convomem_arena.data_check.checks import (
 
 
 def sample_items(
-    source: HubSource,
+    source: Source,
     seed: int,
     files_per_folder: int,
     items_per_file: int,
@@ -59,7 +70,7 @@ def sample_items(
     return items
 
 
-def load_filler(source: HubSource, persona_file: str) -> list[Conv]:
+def load_filler(source: Source, persona_file: str) -> list[Conv]:
     payload = source.read_json(f"{FILLER_ROOT}/{persona_file}")
     return [
         Conv(
@@ -157,12 +168,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--files-per-folder", type=int, default=5)
     p.add_argument("--items-per-file", type=int, default=3)
     p.add_argument("--filler-personas", type=int, default=25, help="0 skips filler checks")
+    p.add_argument("--local", metavar="DIR", help="read a ConvoMem-layout folder, not the Hub")
     p.add_argument("--category", action="append", choices=list(CATEGORIES))
     args = p.parse_args(argv)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    source = HubSource()
+    source: Source
+    if args.local:
+        local = Path(args.local)
+        if not (local / "core_benchmark").is_dir():
+            p.error(f"--local: no core_benchmark folder in {local}")
+        source = LocalSource(local)
+    else:
+        source = HubSource()
     items = sample_items(
         source,
         args.seed,
@@ -176,7 +195,13 @@ def main(argv: list[str] | None = None) -> None:
     chosen = sorted(counts, key=lambda pf: (-counts[pf], pf))[: args.filler_personas]
     filler_for = {}
     for i, pf in enumerate(chosen, 1):
-        filler_for[pf] = load_filler(source, pf)
+        try:
+            filler_for[pf] = load_filler(source, pf)
+        except FileNotFoundError:
+            if not isinstance(source, LocalSource):
+                raise
+            print(f"  filler {i}/{len(chosen)}: no filler file for {pf}, skipped", flush=True)
+            continue
         print(f"  filler {i}/{len(chosen)} loaded", flush=True)
 
     results = run_checks(items, filler_for)

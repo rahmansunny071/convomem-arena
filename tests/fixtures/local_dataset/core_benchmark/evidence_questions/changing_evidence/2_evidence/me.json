@@ -1,0 +1,59 @@
+{
+  "evidence_items": [
+    {
+      "question": "Who is my current team lead?",
+      "answer": "Your current team lead is Dana Whitfield.",
+      "topics": [
+        "food"
+      ],
+      "message_evidences": [
+        {
+          "speaker": "User",
+          "text": "Our team lead is Marcus Hale."
+        },
+        {
+          "speaker": "User",
+          "text": "Marcus left, so Dana Whitfield is our team lead now."
+        }
+      ],
+      "conversations": [
+        {
+          "id": "ch2a-c0",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "Our team lead is Marcus Hale."
+            }
+          ]
+        },
+        {
+          "id": "ch2a-c1",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "Marcus left, so Dana Whitfield is our team lead now."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

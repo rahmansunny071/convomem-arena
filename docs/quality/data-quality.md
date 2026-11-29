@@ -7,6 +7,8 @@ description: "Deterministic checks that audit ConvoMem items for structural erro
 
 `python -m convomem_arena.data_check --out outputs/data-check/run1` audits a sample of items with deterministic checks (no model calls). It samples a few items from each of several persona files in every category and evidence-count folder, so the sample is spread across personas.
 
+To audit a ConvoMem-layout folder on disk (for example a dataset built by pensieve-traces) instead of the Hub, pass `--local DIR`: `python -m convomem_arena.data_check --local path/to/dataset --items-per-file 1000 --out reports/`. It runs every check and writes the usual report, reading `DIR/core_benchmark/...` read-only and downloading nothing. A category or evidence-count folder that is missing is skipped. A persona with no filler file is skipped for the filler checks and is not counted among the filler-checked personas in the report. The default sample is a few items per persona file, so raise `--items-per-file` to cover a small dataset completely. `DIR` without a `core_benchmark` folder is an error.
+
 | Check | Severity | Flags an item when |
 |---|---|---|
 | `empty_field` | error | the question or answer is empty |

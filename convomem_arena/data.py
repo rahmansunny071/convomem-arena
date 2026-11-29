@@ -13,7 +13,8 @@ import json
 import random
 from collections.abc import Iterator
 from functools import lru_cache
-from typing import Literal
+from pathlib import Path
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
@@ -186,16 +187,58 @@ class HubSource:
             return json.load(f)
 
 
+class Source(Protocol):
+    """What the loaders need from a dataset: `HubSource` and `LocalSource` both fit."""
+
+    def list_files(self, folder: str) -> list[str]: ...
+
+    def read_json(self, path: str) -> dict: ...
+
+
+class LocalSource:
+    """Reads a ConvoMem-layout dataset from a local folder (`<root>/core_benchmark/...`).
+
+    Read-only: it never writes, moves or deletes anything under `root`. Paths are resolved
+    before use and must stay inside `root`, so `..` and symlinks that escape it are rejected.
+    """
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).resolve()
+
+    def _resolve(self, path: str) -> Path:
+        target = (self.root / path).resolve()
+        if not target.is_relative_to(self.root):
+            raise ValueError(f"path escapes the dataset folder: {path}")
+        return target
+
+    def list_files(self, folder: str) -> list[str]:
+        """Sorted `.json` file names in `folder`; a missing folder gives an empty list."""
+        directory = self._resolve(folder)
+        if not directory.is_dir():
+            return []
+        return sorted(e.name for e in directory.iterdir() if e.suffix == ".json" and e.is_file())
+
+    def read_json(self, path: str) -> dict:
+        with open(self._resolve(path), encoding="utf-8") as f:
+            return json.load(f)
+
+
 class EvidenceStream:
     """Streams evidence items per category and serves same-persona filler conversations."""
 
-    def __init__(self, source: HubSource, seed: int) -> None:
+    def __init__(self, source: Source, seed: int) -> None:
         self.source = source
         self.seed = seed
         self.filler = lru_cache(maxsize=16)(self._filler)
 
     def _filler(self, persona_file: str) -> list[Conversation]:
-        return parse_filler_file(self.source.read_json(f"{FILLER_ROOT}/{persona_file}"))
+        try:
+            payload = self.source.read_json(f"{FILLER_ROOT}/{persona_file}")
+        except FileNotFoundError:
+            if not isinstance(self.source, LocalSource):
+                raise
+            return []  # a local dataset may have no filler for a persona: no filler is mixed in
+        return parse_filler_file(payload)
 
     def folder_items(self, category: str, evidence_count: int) -> Iterator[EvidenceItem]:
         """Items of one `<category>/<n>_evidence` folder in a seeded file and item order."""

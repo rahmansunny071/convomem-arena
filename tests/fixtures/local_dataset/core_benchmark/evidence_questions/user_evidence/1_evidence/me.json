@@ -1,0 +1,70 @@
+{
+  "evidence_items": [
+    {
+      "question": "What is our go-to weeknight dinner spot?",
+      "answer": "Your go-to weeknight spot is Siam Spice.",
+      "topics": [
+        "food"
+      ],
+      "message_evidences": [
+        {
+          "speaker": "User",
+          "text": "On busy weeknights we always order from Siam Spice by the lake."
+        }
+      ],
+      "conversations": [
+        {
+          "id": "u1a-c0",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "On busy weeknights we always order from Siam Spice by the lake."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question": "Which gym do I train at?",
+      "answer": "You train at Iron Harbor Gym.",
+      "topics": [
+        "food"
+      ],
+      "message_evidences": [
+        {
+          "speaker": "User",
+          "text": "I train at Iron Harbor Gym every morning before work."
+        }
+      ],
+      "conversations": [
+        {
+          "id": "u1b-c0",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "I train at Iron Harbor Gym every morning before work."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
