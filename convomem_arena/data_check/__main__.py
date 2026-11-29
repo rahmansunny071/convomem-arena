@@ -172,16 +172,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--category", action="append", choices=list(CATEGORIES))
     args = p.parse_args(argv)
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     source: Source
     if args.local:
-        local = Path(args.local)
-        if not (local / "core_benchmark").is_dir():
-            p.error(f"--local: no core_benchmark folder in {local}")
-        source = LocalSource(local)
+        local_source = LocalSource(args.local)
+        try:
+            local_source.check_layout()
+        except ValueError as e:
+            p.error(f"--local: {e}")  # before --out is created, so a wrong DIR leaves no folder
+        source = local_source
     else:
         source = HubSource()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
     items = sample_items(
         source,
         args.seed,

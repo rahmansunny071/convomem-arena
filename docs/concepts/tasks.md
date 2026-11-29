@@ -21,7 +21,7 @@ user_evidence/1_evidence/af47b47b-…_Procurement_Manager/17/ctx30
 
 ## Ordering and laziness
 
-`load()` is a **generator**, and dataset files download from the Hub only when first needed (they're cached in the standard HF cache). Tasks are interleaved:
+`load()` is a **generator**, and dataset files download from the Hub only when first needed (they're cached in the standard HF cache), or are read from disk when `local-root` is set (a folder without `core_benchmark` is an error). Tasks are interleaved:
 
 - round-robin **across categories** (in `categories` order), and within each category
 - round-robin **across evidence counts**, then
