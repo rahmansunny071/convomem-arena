@@ -214,3 +214,39 @@
 .md-footer-meta {
   background-color: var(--md-default-bg-color);
 }
+
+/* "Built with amplifactory" note: a soft tint with a darker same-hue border and text. */
+.md-typeset .cma-built-with {
+  display: inline-block;
+  background-color: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  border-radius: 999px;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  margin: 0 0 1.4rem;
+}
+.md-typeset .cma-built-with a {
+  color: #3730a3;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+[data-md-color-scheme="slate"] .md-typeset .cma-built-with {
+  background-color: rgba(129, 140, 248, 0.12);
+  border-color: rgba(129, 140, 248, 0.35);
+  color: #c7d2fe;
+}
+[data-md-color-scheme="slate"] .md-typeset .cma-built-with a {
+  color: #c7d2fe;
+}
+.md-copyright,
+.md-copyright__highlight,
+.md-footer-meta.md-typeset .md-copyright a {
+  color: var(--cma-muted);
+}
+.md-footer-meta.md-typeset .md-copyright__highlight a {
+  color: var(--cma-purple);
+  font-weight: 600;
+}
