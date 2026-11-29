@@ -44,7 +44,7 @@ def strip_think(reply: str) -> str:
 
 
 def model_chat(endpoint: JudgeEndpoint, prompt: str, max_tokens: int = 1024) -> str:
-    """The model under test: one user message, greedy, with room for the answer."""
+    """The model under test: one user message at the endpoint's temperature, room for the answer."""
     body = {
         "model": endpoint.model,
         "messages": [{"role": "user", "content": prompt}],
