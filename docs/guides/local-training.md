@@ -55,3 +55,30 @@ score = reward(
     Exact match can be gamed: a policy can learn short replies that state the gold details without
     understanding the history. Report final scores with the official judges on `test` personas
     only, for example with `vf-run` in `context` mode or `vellum_eval --split test`.
+
+## 3. Score a trained model on test personas
+
+Export the held-out personas once, as an eval set, and let the model answer them. Serve the model
+on an OpenAI-compatible endpoint on this machine, for example `mlx_lm.server`:
+
+```bash
+python -m convomem_arena.train_export --split test --allow-test \
+  --categories changing_facts,abstention,preferences --history-size 12 --out <scratch>/test-export
+mlx_lm.server --model <base model> [--adapter-path <adapter>] --port 8080 &
+python -m convomem_arena.score_export --rows <scratch>/test-export/changing_facts.jsonl \
+  --model-url http://127.0.0.1:8080/v1 --model <base model> --out <scratch>/scores/adapter
+```
+
+Each row's `prompt` is the exact `context`-mode prompt, so this is the `context`-mode eval for
+those items. Every reply is graded with the official judge for its category (local Ollama
+`qwen3:30b-a3b` by default; `--judge-model`, `--judge-url`). `--limit N` scores the first N rows of
+each file. A `<think>` block in a reply is dropped before judging, and replies are capped at
+`--max-tokens` (1024).
+
+| Output | What it holds |
+|---|---|
+| `replies.jsonl` | One line per row: `id`, `category`, `persona`, `reply`, `right`, `error` |
+| `summary.json` | Per category: `n` (all rows), `right`, `errors` (no reply or no verdict), `accuracy` with errors counted as wrong; `overall`; `model`, `judge_model`, `rows`, `convomem_arena_version` |
+
+Both endpoints must be loopback URLs, so scoring never reaches a paid API, and `--out` must be
+outside the repository. Run it twice, base and base plus adapter, on the same rows to compare.
