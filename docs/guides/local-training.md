@@ -36,10 +36,15 @@ This writes `<out>/<category>.jsonl`, one item per line:
 from convomem_arena.judge_client import JudgeEndpoint
 from convomem_arena.rewards import reward
 
-score = reward(row["category"], row["question"], row["answer"], reply,
-               evidence_messages=row["evidence_messages"],
-               evidence_count=row["evidence_count"],
-               judge=JudgeEndpoint(model="qwen3:30b-a3b"))  # local Ollama by default
+score = reward(
+    row["category"],
+    row["question"],
+    row["answer"],
+    reply,
+    evidence_messages=row["evidence_messages"],
+    evidence_count=row["evidence_count"],
+    judge=JudgeEndpoint(model="qwen3:30b-a3b"),
+)  # local Ollama by default
 ```
 
 - **Fact categories** (`user_facts`, `assistant_facts`, `changing_facts`) are scored with [exact match](../concepts/scoring.md), deterministic and free. Pass `use_judge_for_facts=True` to use the judge instead.
