@@ -27,7 +27,7 @@ The full guide is the [amplifactory docs site](https://rahmansunny071.github.io/
 - Tests stay offline: judges, the agent client and the Vellum client are injectable, and tests use fakes.
 - No ConvoMem rows, downloaded data or eval outputs are committed.
 - `vellum_eval` runs only against a dedicated, freshly hatched test instance.
-- Real data: `with-approval`. An agent reads real data (for example a dataset built from your own sessions) only after you approve that source on the issue or PR, and never commits or quotes it.
+- Real data: `allowed`. Agents may read real data on your machine (for example a dataset built from your own sessions) when a task needs it, and never commit or quote it.
 - Every code change ships its docs, including this site and `CHANGELOG.md`, in the same PR.
 
 ## Checks

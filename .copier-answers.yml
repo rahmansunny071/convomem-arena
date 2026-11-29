@@ -78,6 +78,6 @@ python_min: '3.11'
 python_versions:
 - '3.11'
 - '3.12'
-real_data_access: with-approval
+real_data_access: allowed
 release_phase: mvp
 ruff_version: 0.17.4
