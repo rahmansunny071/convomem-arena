@@ -148,3 +148,31 @@ def test_apply_refuses_symlink_out_of_workspace(tmp_path, prompt):
     with pytest.raises(ValueError, match="outside the workspace"):
         parse_overlay(None, [f"{prompt}=rsi/selector.md"]).apply(inst)
     assert not (outside / "selector.md").exists()
+
+
+def test_build_with_no_retrospective_done_fails(tmp_path):
+    class Stalled(FakeInstance):
+        def run_retrospective_sweep(self, ids):
+            return {"done": 0, "wanted": 3, "missing": ["a", "b", "c"], "seconds": 900}
+
+        def backup(self, path):
+            self.events.append(("backup",))
+            return path
+
+    inst = Stalled(tmp_path)
+    with pytest.raises(RuntimeError, match="0 of 3 retrospectives"):
+        run.stage_build(
+            inst, _plan(), tmp_path / "out", _args(tmp_path, no_snapshot=False), Overlay()
+        )
+    assert not any(e[0] == "backup" for e in inst.events)  # nothing is snapshotted
+
+
+def test_build_with_some_retrospectives_done_continues(tmp_path):
+    class Partial(FakeInstance):
+        def run_retrospective_sweep(self, ids):
+            return {"done": 2, "wanted": 3, "missing": ["c"], "seconds": 900}
+
+    build = run.stage_build(
+        Partial(tmp_path), _plan(), tmp_path / "out", _args(tmp_path), Overlay()
+    )
+    assert build["retrospectives"]["done"] == 2

@@ -226,6 +226,12 @@ def stage_build(
     missing_import = [p.id for p, cid in zip(plan.history, ids) if not cid]
     retros = inst.run_retrospective_sweep([cid for cid in ids if cid])
     retros["not_imported"] = missing_import
+    if retros.get("wanted") and not retros.get("done"):
+        # No conversation was reviewed: asking now would score an empty memory as a result.
+        raise RuntimeError(
+            f"build stalled: 0 of {retros['wanted']} retrospectives ran (is the memory worker "
+            "running?); not asking questions or saving a snapshot of this build"
+        )
     consolidation = inst.consolidate()
     # Nothing writes memory from here on: the questions must not change it.
     inst.config_set("memory.retrospective.enabled", "false")
