@@ -204,9 +204,11 @@ class ConvoMemTaskset(vf.Taskset[ConvoMemTask, ConvoMemConfig]):
     def load(self) -> Iterator[ConvoMemTask]:
         """Tasks interleaved across categories (and evidence counts within a category),
         so a small `-n` already covers every category. Hub files download lazily; a
-        `local_root` dataset is read from disk."""
+        `local_root` dataset is read from disk; a `local_root` without a `core_benchmark` folder
+        raises `ValueError` naming it."""
         if self.config.local_root:
             source = LocalSource(self.config.local_root)
+            source.check_layout()  # a wrong folder raises here instead of yielding 0 tasks
         else:
             source = HubSource(self.config.repo_id, self.config.revision)
         stream = EvidenceStream(source, self.config.seed)

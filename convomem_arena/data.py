@@ -1,4 +1,7 @@
-"""ConvoMem data: download evidence/filler files, mix test cases, format conversations.
+"""ConvoMem data: read evidence/filler files, mix test cases, format conversations.
+
+Files come from the Hub (`HubSource`, downloaded lazily) or from a local folder with the same
+layout (`LocalSource`, set with `local_root`).
 
 Mixing follows the official ConvoMem `StandardTestCasesGenerator`: every evidence
 conversation of an item is kept, `context_size - evidence_count` filler conversations of
@@ -204,6 +207,10 @@ class Source(Protocol):
     def read_json(self, path: str) -> dict: ...
 
 
+class PathEscapesError(ValueError):
+    """A `LocalSource` path resolves outside the dataset folder."""
+
+
 class LocalSource:
     """Reads a ConvoMem-layout dataset from a local folder (`<root>/core_benchmark/...`).
 
@@ -217,15 +224,29 @@ class LocalSource:
     def _resolve(self, path: str) -> Path:
         target = (self.root / path).resolve()
         if not target.is_relative_to(self.root):
-            raise ValueError(f"path escapes the dataset folder: {path}")
+            raise PathEscapesError(f"path escapes the dataset folder: {path}")
         return target
 
+    def check_layout(self) -> None:
+        """Raise a one-line `ValueError` unless `<root>/core_benchmark` is a folder inside root."""
+        folder = self.root / "core_benchmark"
+        if not folder.resolve().is_relative_to(self.root):
+            raise ValueError(f"core_benchmark in {self.root} resolves outside the dataset folder")
+        if not folder.is_dir():
+            raise ValueError(f"no core_benchmark folder in {self.root}")
+
     def list_files(self, folder: str) -> list[str]:
-        """Sorted `.json` file names in `folder`; a missing folder gives an empty list."""
+        """Sorted `.json` file names in `folder`; a missing folder gives an empty list.
+
+        Entries that resolve outside `root` (symlinks) are skipped."""
         directory = self._resolve(folder)
         if not directory.is_dir():
             return []
-        return sorted(e.name for e in directory.iterdir() if e.suffix == ".json" and e.is_file())
+        return sorted(
+            e.name
+            for e in directory.iterdir()
+            if e.suffix == ".json" and e.is_file() and e.resolve().is_relative_to(self.root)
+        )
 
     def read_json(self, path: str) -> dict:
         with open(self._resolve(path), encoding="utf-8") as f:
@@ -243,10 +264,12 @@ class EvidenceStream:
     def _filler(self, persona_file: str) -> list[Conversation]:
         try:
             payload = self.source.read_json(f"{FILLER_ROOT}/{persona_file}")
-        except FileNotFoundError:
+        except (FileNotFoundError, PathEscapesError):
             if not isinstance(self.source, LocalSource):
                 raise
-            return []  # a local dataset may have no filler for a persona: no filler is mixed in
+            # a local dataset may have no filler for a persona (or a filler file that links
+            # outside the folder): no filler is mixed in
+            return []
         return parse_filler_file(payload)
 
     def folder_items(self, category: str, evidence_count: int) -> Iterator[EvidenceItem]:

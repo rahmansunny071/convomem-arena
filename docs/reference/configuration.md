@@ -17,7 +17,7 @@ All fields are CLI flags (snake_case → kebab-case) and can also be set in TOML
 | `seed` | int | `0` | Seeds item order and every mix |
 | `repo-id` | str | `Salesforce/ConvoMem` | Dataset repo |
 | `revision` | str | `e3e9b39…` | Dataset revision (pinned for reproducibility) |
-| `local-root` | str \| None | none | Folder with a ConvoMem-layout dataset (`<local-root>/core_benchmark/...`). When set it is read instead of `repo-id` / `revision` and nothing is downloaded. A relative path resolves against the working directory |
+| `local-root` | str \| None | none | Folder with a ConvoMem-layout dataset (`<local-root>/core_benchmark/...`). When set it is read instead of `repo-id` / `revision` and nothing is downloaded. A relative path resolves against the working directory. A folder without `core_benchmark` (or one that links outside the folder) is an error naming it |
 
 ## Task (`--env.taskset.task.*`): how each task runs and is scored
 

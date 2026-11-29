@@ -144,3 +144,82 @@ def test_taskset_loads_a_local_dataset_without_the_hub(monkeypatch):
     assert all("me" in t.data.id for t in tasks)
     biggest = max(tasks, key=lambda t: t.data.num_conversations)
     assert biggest.data.num_conversations == 4
+
+
+def test_check_layout_accepts_a_good_dataset_and_names_a_wrong_root(dataset, tmp_path):
+    LocalSource(dataset).check_layout()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="no core_benchmark folder in") as err:
+        LocalSource(empty).check_layout()
+    assert str(empty.resolve()) in str(err.value)
+    (empty / "core_benchmark").write_text("not a folder")
+    with pytest.raises(ValueError, match="no core_benchmark folder"):
+        LocalSource(empty).check_layout()
+
+
+def test_check_layout_rejects_a_core_benchmark_symlinked_outside(tmp_path):
+    outside = tmp_path / "outside" / "core_benchmark"
+    outside.mkdir(parents=True)
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "core_benchmark").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="resolves outside the dataset folder"):
+        LocalSource(root).check_layout()
+
+
+def test_list_files_skips_a_json_symlink_that_escapes_the_root(dataset, tmp_path):
+    secret = tmp_path / "elsewhere.json"
+    secret.write_text("{}")
+    folder = dataset / EVIDENCE / "user_evidence/1_evidence"
+    (folder / "link.json").symlink_to(secret)
+    assert LocalSource(dataset).list_files(f"{EVIDENCE}/user_evidence/1_evidence") == ["me.json"]
+
+
+def test_taskset_with_a_wrong_local_root_raises_naming_the_path(tmp_path, monkeypatch):
+    monkeypatch.setattr("convomem_arena.taskset.HubSource", no_hub)
+    wrong = tmp_path / "typo"
+    wrong.mkdir()
+    with pytest.raises(ValueError, match="no core_benchmark folder in") as err:
+        list(ConvoMemTaskset(ConvoMemConfig(local_root=str(wrong))))
+    assert str(wrong.resolve()) in str(err.value)
+
+
+def test_data_check_with_a_wrong_local_dir_creates_no_out_folder(tmp_path, capsys):
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as err:
+        data_check.main(["--local", str(tmp_path / "missing"), "--out", str(out)])
+    assert err.value.code == 2
+    assert "no core_benchmark folder in" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def escaping_filler(dataset: Path, tmp_path: Path) -> None:
+    filler = dataset / "core_benchmark/filler_conversations/me.json"
+    outside = tmp_path / "outside" / "me.json"
+    outside.parent.mkdir()
+    shutil.move(filler, outside)
+    filler.symlink_to(outside)
+
+
+def test_data_check_local_treats_an_escaping_filler_file_as_missing(dataset, tmp_path, monkeypatch):
+    monkeypatch.setattr("convomem_arena.data_check.__main__.HubSource", no_hub)
+    escaping_filler(dataset, tmp_path)
+    out = tmp_path / "out"
+    data_check.main(["--local", str(dataset), "--out", str(out)])
+    assert "Filler checks ran on 0 items (0 personas)." in (out / "report.md").read_text()
+
+
+def test_taskset_local_treats_an_escaping_filler_file_as_missing(dataset, tmp_path, monkeypatch):
+    monkeypatch.setattr("convomem_arena.taskset.HubSource", no_hub)
+    escaping_filler(dataset, tmp_path)
+    config = ConvoMemConfig(local_root=str(dataset), context_sizes=[4])
+    tasks = list(ConvoMemTaskset(config))
+    assert tasks
+    assert all(t.data.num_conversations == len(t.data.evidence_positions) for t in tasks)
+
+
+def test_a_corrupt_local_filler_file_still_raises(dataset):
+    (dataset / "core_benchmark/filler_conversations/me.json").write_text("{not json")
+    with pytest.raises(ValueError):
+        EvidenceStream(LocalSource(dataset), 0).filler("me.json")

@@ -29,6 +29,7 @@ from convomem_arena.data import (
     FILLER_ROOT,
     HubSource,
     LocalSource,
+    PathEscapesError,
     Source,
 )
 from convomem_arena.data_check.checks import (
@@ -172,16 +173,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--category", action="append", choices=list(CATEGORIES))
     args = p.parse_args(argv)
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     source: Source
     if args.local:
-        local = Path(args.local)
-        if not (local / "core_benchmark").is_dir():
-            p.error(f"--local: no core_benchmark folder in {local}")
-        source = LocalSource(local)
+        local_source = LocalSource(args.local)
+        try:
+            local_source.check_layout()
+        except ValueError as e:
+            p.error(f"--local: {e}")  # before --out is created, so a wrong DIR leaves no folder
+        source = local_source
     else:
         source = HubSource()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
     items = sample_items(
         source,
         args.seed,
@@ -197,7 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     for i, pf in enumerate(chosen, 1):
         try:
             filler_for[pf] = load_filler(source, pf)
-        except FileNotFoundError:
+        except (FileNotFoundError, PathEscapesError):
             if not isinstance(source, LocalSource):
                 raise
             print(f"  filler {i}/{len(chosen)}: no filler file for {pf}, skipped", flush=True)

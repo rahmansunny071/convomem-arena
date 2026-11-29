@@ -15,7 +15,7 @@ convomem-arena/
 ├── convomem_arena/
 │   ├── __init__.py             # exports ConvoMemTaskset (how verifiers discovers the taskset)
 │   ├── taskset.py              # configs, ConvoMemTask (setup/stop/reward/metric), ConvoMemTaskset (load/build), prompts
-│   ├── data.py                 # HubSource (lazy HF download), EvidenceStream (seeded round-robin), mix(), formatting
+│   ├── data.py                 # HubSource (lazy HF download), LocalSource (local folder, read-only), EvidenceStream (seeded round-robin), mix(), formatting
 │   ├── models.py               # ConvoMemData (TaskData) and MemoryState (State), shared by taskset and tool server
 │   ├── judges.py               # official ConvoMem judge prompts, RIGHT/WRONG parser, category → judge mapping
 │   ├── judge_client.py         # call those judges outside a rollout (any OpenAI-compatible endpoint)
@@ -34,6 +34,7 @@ convomem-arena/
 
 ```
 HubSource ── list_repo_tree / hf_hub_download (cached) ──▶ raw JSON
+LocalSource ── read-only reads under local_root ──────────▶ raw JSON (instead of the Hub)
     │
 EvidenceStream.category_items()   seeded file order → items, round-robin over evidence counts
     │
