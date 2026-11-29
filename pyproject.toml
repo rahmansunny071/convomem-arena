@@ -4,6 +4,8 @@ version = "0.1.4"
 description = "ConvoMem conversational-memory tasks: answer questions about a user's past conversations, delivered in context, through memory tools, or as files (official ConvoMem LLM judges)."
 tags = ["memory", "long-context", "multi-turn", "tool-use", "llm-judge", "eval", "train", "v1"]
 authors = [{ name = "Sajjadur Rahman", email = "rahmansunny071@gmail.com" }]
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "convomem_arena/LICENSE-Apache-2.0.txt"]
 requires-python = ">=3.11"
 dependencies = [
     "verifiers>=0.4.1",

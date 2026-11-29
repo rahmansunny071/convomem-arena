@@ -1,0 +1,22 @@
+convomem-arena
+Copyright (c) 2026 Sajjadur Rahman
+
+convomem-arena is licensed under the MIT License (LICENSE), except for the parts listed below,
+which stay under the Apache License 2.0 (full text in convomem_arena/LICENSE-Apache-2.0.txt).
+
+These parts are copied or adapted from Salesforce ConvoMem,
+https://github.com/SalesforceAIResearch/ConvoMem, Copyright (c) 2024 Salesforce, Inc., licensed
+under the Apache License 2.0:
+
+- convomem_arena/judges.py: the five judge prompts (*_PROMPT), copied from
+  AnsweringEvaluation.scala with only the template syntax changed.
+- convomem_arena/taskset.py: the context-mode answer prompt (CONTEXT_PROMPT, SELF_REFERENCE),
+  copied from EvaluationUtils.getModelAnswerPrompt with only the template syntax changed.
+- convomem_arena/data.py: mix, format_conversation and format_context, adapted from
+  StandardTestCasesGenerator and EvaluationUtils.buildConversationContext and rewritten in Python.
+
+Each part carries Salesforce's copyright and license notice and says what changed. The docs and
+tests quote these prompts.
+
+The ConvoMem dataset itself (https://huggingface.co/datasets/Salesforce/ConvoMem) is not part of
+this repository. It is licensed CC-BY-NC-4.0 (non-commercial use only) and is downloaded at run time.
