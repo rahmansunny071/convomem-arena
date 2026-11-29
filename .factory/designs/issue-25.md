@@ -35,3 +35,8 @@ None.
 
 ## Size estimate
 S
+
+## Implementation notes (from the PR #26 Handoff)
+- `LocalSource.check_layout()` raises a one-line `ValueError` when `<root>/core_benchmark` is missing, not a folder, or resolves outside the root; `ConvoMemTaskset.load` and `data_check --local` (before `--out` is created) call it.
+- `list_files` skips `.json` entries that resolve outside the root; `read_json` raises `PathEscapesError` (a `ValueError` subclass) for escaping paths, and an escaping filler file counts as missing for a `LocalSource` only (code review blocker fix). Corrupt JSON and Hub errors still raise.
+- Follow-up: escaping category or `<n>_evidence` subfolders still raise from `_resolve` → #27.
