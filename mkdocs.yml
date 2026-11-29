@@ -4,6 +4,7 @@ site_url: https://rahmansunny071.github.io/convomem-arena/
 repo_url: https://github.com/rahmansunny071/convomem-arena
 repo_name: convomem-arena
 docs_dir: docs
+copyright: 'Built with <a href="https://github.com/rahmansunny071/amplifactory">amplifactory</a>, an agent factory template.'
 strict: true
 
 theme:
