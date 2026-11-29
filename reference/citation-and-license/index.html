@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="How to cite ConvoMem, and the licenses that cover the dataset and the ported code.">
+        <meta name="description" content="How to cite ConvoMem, and the licenses that cover the dataset, this code and the ported parts.">
       
       
       
@@ -1380,9 +1380,14 @@
 <td><strong>CC-BY-NC-4.0</strong>: non-commercial use only</td>
 </tr>
 <tr>
-<td>Judge prompts and mixing algorithm</td>
-<td>ported verbatim from <a href="https://github.com/SalesforceAIResearch/ConvoMem">SalesforceAIResearch/ConvoMem</a></td>
-<td><strong>Apache License 2.0</strong></td>
+<td>Code</td>
+<td>this repository</td>
+<td><strong>MIT</strong> (<a href="https://github.com/rahmansunny071/convomem-arena/blob/main/LICENSE"><code>LICENSE</code></a>), except the row below</td>
+</tr>
+<tr>
+<td>Judge prompts, answer prompt and mixing algorithm (<code>judges.py</code>, <code>CONTEXT_PROMPT</code> in <code>taskset.py</code>, <code>mix</code> and <code>format_context</code> in <code>data.py</code>)</td>
+<td>copied or adapted from <a href="https://github.com/SalesforceAIResearch/ConvoMem">SalesforceAIResearch/ConvoMem</a>, with Salesforce's notice kept in each file</td>
+<td><strong>Apache License 2.0</strong> (full text in <code>convomem_arena/LICENSE-Apache-2.0.txt</code>; see <a href="https://github.com/rahmansunny071/convomem-arena/blob/main/NOTICE"><code>NOTICE</code></a>)</td>
 </tr>
 </tbody>
 </table>
