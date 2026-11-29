@@ -51,8 +51,8 @@ python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --in
 | Field | Meaning |
 |---|---|
 | `schema` | `1`; bumped when a field changes meaning |
-| `persona_file`, `split`, `seed`, `history_size`, `max_evidence` | The slice this run used |
-| `categories` | Per category: `n` (judged answers), `right`, `accuracy` (`null` when `n` is 0), `errors` (questions with no verdict) |
+| `persona_file`, `split`, `seed`, `history_size`, `max_evidence` | The slice this run used. `split` is the persona's own split, whatever `--split` was. |
+| `categories` | Per category: `n` (judged answers), `right`, `accuracy` (`null` when `n` is 0), `errors` (questions with no verdict; they are left out of `accuracy`, so a comparison should require `errors` to be 0 or count them as wrong) |
 | `overall` | `n`, `right`, `accuracy` over all categories |
 | `categories_requested`, `judge_model`, `dataset` (`hub` or `local`), `run_id`, `convomem_arena_version` | How it was run |
 
