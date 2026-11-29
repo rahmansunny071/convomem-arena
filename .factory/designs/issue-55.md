@@ -4,7 +4,8 @@
 - The harness works around the Vellum bug (the worker keeps the moved-aside databases open)
   instead of waiting for a Vellum fix. It does this through public CLI commands:
   `assistant memory worker stop` (failure ignored, since the worker may already be down), then
-  `start`. This lives inside `VellumInstance.restore`, so every restore gets it: the clean bundle
+  `start` once `status` reports the old process gone (`stop` only sends SIGTERM, and `start`
+  while it lives is a no-op). This lives inside `VellumInstance.restore`, so every restore gets it: the clean bundle
   and cached snapshots alike.
 - `assistant memory v3 rebuild-index` runs after the overlay in stage B. The daemon caches its v3
   lanes, so the questions must not be answered from lanes built before the restore or the

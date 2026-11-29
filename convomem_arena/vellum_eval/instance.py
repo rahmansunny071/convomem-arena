@@ -129,7 +129,7 @@ class VellumInstance:
         self.wait_healthy()
         self.restart_memory_worker()
 
-    def restart_memory_worker(self) -> None:
+    def restart_memory_worker(self, timeout_s: float = 120) -> None:
         """Restart the background memory worker after a restore.
 
         `vellum restore` moves the old databases aside (`.pre-import-*`) and puts the bundle's in
@@ -138,6 +138,14 @@ class VellumInstance:
         stall. A fresh worker opens the restored databases.
         """
         self.assistant("memory", "worker", "stop", check=False, timeout=120)
+        # `stop` only sends SIGTERM; `start` while the old process lives is a no-op.
+        deadline = time.time() + timeout_s
+        while "not running" not in self.assistant(
+            "memory", "worker", "status", check=False, timeout=60
+        ):
+            if time.time() > deadline:
+                raise TimeoutError(f"{self.name}: the memory worker did not stop")
+            time.sleep(1)
         self.assistant("memory", "worker", "start", timeout=120)
 
     def rebuild_memory_index(self) -> None:
