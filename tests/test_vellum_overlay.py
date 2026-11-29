@@ -137,3 +137,14 @@ def test_cli_rejects_bad_overlay_before_running():
         run.main(
             ["--source", ".", "--instance", "x", "--list-personas", "--workspace-file", "a=/b"]
         )
+
+
+def test_apply_refuses_symlink_out_of_workspace(tmp_path, prompt):
+    inst = FakeInstance(tmp_path)
+    inst.workspace.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (inst.workspace / "rsi").symlink_to(outside)
+    with pytest.raises(ValueError, match="outside the workspace"):
+        parse_overlay(None, [f"{prompt}=rsi/selector.md"]).apply(inst)
+    assert not (outside / "selector.md").exists()

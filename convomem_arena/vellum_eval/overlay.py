@@ -36,9 +36,13 @@ class Overlay:
 
     def apply(self, inst: OverlayTarget) -> None:
         # Files first, so a config key that points at one never names a missing file.
+        root = inst.workspace.resolve()
         for src, dest in self.files:
             target = inst.workspace / dest
             target.parent.mkdir(parents=True, exist_ok=True)
+            # A symlink already in the workspace must not carry the copy outside it.
+            if not target.resolve().is_relative_to(root):
+                raise ValueError(f"workspace file {dest!r} resolves outside the workspace")
             shutil.copyfile(src, target)
         for key, value in self.config:
             inst.config_set(key, value)
