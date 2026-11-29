@@ -44,3 +44,10 @@ None. Decided in review: missing filler means no filler with a printed note (dat
 
 ## Size estimate
 M
+
+## Implementation notes (from the PR #23 Handoff)
+- `LocalSource(root)` in `convomem_arena/data.py` is read-only; resolved-path checks reject `..` and symlinks that escape the root. A `Source` Protocol types `EvidenceStream` and the data_check functions.
+- `data_check --local DIR` errors when `DIR/core_benchmark` is missing; a persona without a filler file is skipped with a note and left out of the filler-checked count.
+- `ConvoMemConfig.local_root` (default `None`) replaces `repo_id`/`revision` when set; the default config and `vf-validate --only-setup` are unchanged.
+- Missing filler means no filler, caught only as `FileNotFoundError` from a `LocalSource`, so Hub errors still raise (design review decision, option A).
+- Code review found no blockers; follow-ups are in the improvement issue that depends on #18.
