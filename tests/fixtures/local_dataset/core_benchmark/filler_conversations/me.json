@@ -1,0 +1,113 @@
+{
+  "evidence_items": [
+    {
+      "topics": [
+        "smalltalk"
+      ],
+      "conversations": [
+        {
+          "id": "f0",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 0 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 0 about clouds."
+            }
+          ]
+        },
+        {
+          "id": "f1",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 1 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 1 about clouds."
+            }
+          ]
+        },
+        {
+          "id": "f2",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 2 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 2 about clouds."
+            }
+          ]
+        },
+        {
+          "id": "f3",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 3 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 3 about clouds."
+            }
+          ]
+        },
+        {
+          "id": "f4",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 4 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 4 about clouds."
+            }
+          ]
+        },
+        {
+          "id": "f5",
+          "containsEvidence": false,
+          "topic": [
+            "smalltalk"
+          ],
+          "messages": [
+            {
+              "speaker": "user",
+              "text": "Filler question number 5 about the weather."
+            },
+            {
+              "speaker": "assistant",
+              "text": "Filler reply number 5 about clouds."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

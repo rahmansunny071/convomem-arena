@@ -1,0 +1,59 @@
+{
+  "evidence_items": [
+    {
+      "question": "Which two cities did I visit last spring?",
+      "answer": "You visited Lisbon and Porto.",
+      "topics": [
+        "food"
+      ],
+      "message_evidences": [
+        {
+          "speaker": "User",
+          "text": "Last spring I flew to Lisbon for a week."
+        },
+        {
+          "speaker": "User",
+          "text": "Then I took the train to Porto."
+        }
+      ],
+      "conversations": [
+        {
+          "id": "u2a-c0",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "Last spring I flew to Lisbon for a week."
+            }
+          ]
+        },
+        {
+          "id": "u2a-c1",
+          "containsEvidence": true,
+          "topic": [
+            "dinner",
+            "weeknights"
+          ],
+          "messages": [
+            {
+              "speaker": "User",
+              "text": "Long week at work."
+            },
+            {
+              "speaker": "User",
+              "text": "Then I took the train to Porto."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
