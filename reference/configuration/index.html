@@ -1528,7 +1528,7 @@
 <td><code>local-root</code></td>
 <td>str | None</td>
 <td>none</td>
-<td>Folder with a ConvoMem-layout dataset (<code>&lt;local-root&gt;/core_benchmark/...</code>). When set it is read instead of <code>repo-id</code> / <code>revision</code> and nothing is downloaded. A relative path resolves against the working directory</td>
+<td>Folder with a ConvoMem-layout dataset (<code>&lt;local-root&gt;/core_benchmark/...</code>). When set it is read instead of <code>repo-id</code> / <code>revision</code> and nothing is downloaded. A relative path resolves against the working directory. A folder without <code>core_benchmark</code> (or one that links outside the folder) is an error naming it</td>
 </tr>
 </tbody>
 </table>

@@ -1455,7 +1455,7 @@
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>└─ folder ──┘└─ count ─┘└──────── persona file ────────┘└item┘└size┘
 </code></pre></div>
 <h2 id="ordering-and-laziness">Ordering and laziness<a class="headerlink" href="#ordering-and-laziness" title="Permanent link">&para;</a></h2>
-<p><code>load()</code> is a <strong>generator</strong>, and dataset files download from the Hub only when first needed (they're cached in the standard HF cache). Tasks are interleaved:</p>
+<p><code>load()</code> is a <strong>generator</strong>, and dataset files download from the Hub only when first needed (they're cached in the standard HF cache), or are read from disk when <code>local-root</code> is set (a folder without <code>core_benchmark</code> is an error). Tasks are interleaved:</p>
 <ul>
 <li>round-robin <strong>across categories</strong> (in <code>categories</code> order), and within each category</li>
 <li>round-robin <strong>across evidence counts</strong>, then</li>

@@ -1485,7 +1485,7 @@
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── convomem_arena/
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── __init__.py             # exports ConvoMemTaskset (how verifiers discovers the taskset)
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── taskset.py              # configs, ConvoMemTask (setup/stop/reward/metric), ConvoMemTaskset (load/build), prompts
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── data.py                 # HubSource (lazy HF download), EvidenceStream (seeded round-robin), mix(), formatting
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── data.py                 # HubSource (lazy HF download), LocalSource (local folder, read-only), EvidenceStream (seeded round-robin), mix(), formatting
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── models.py               # ConvoMemData (TaskData) and MemoryState (State), shared by taskset and tool server
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── judges.py               # official ConvoMem judge prompts, RIGHT/WRONG parser, category → judge mapping
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── judge_client.py         # call those judges outside a rollout (any OpenAI-compatible endpoint)
@@ -1501,15 +1501,16 @@
 </code></pre></div>
 <h2 id="data-flow">Data flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>HubSource ── list_repo_tree / hf_hub_download (cached) ──▶ raw JSON
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    │
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>EvidenceStream.category_items()   seeded file order → items, round-robin over evidence counts
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    │
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>round_robin(categories)           interleave categories
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    │
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>ConvoMemTaskset.build(item, filler, size)
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    ├─ mix()                      evidence + same-persona filler, seeded positions
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    ├─ prompt by memory_mode      context: full transcript | tools/files: question only
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    └─ ConvoMemData(...)          hidden: answer, evidence_messages, evidence_positions, conversations
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>LocalSource ── read-only reads under local_root ──────────▶ raw JSON (instead of the Hub)
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    │
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>EvidenceStream.category_items()   seeded file order → items, round-robin over evidence counts
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    │
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>round_robin(categories)           interleave categories
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    │
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>ConvoMemTaskset.build(item, filler, size)
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    ├─ mix()                      evidence + same-persona filler, seeded positions
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    ├─ prompt by memory_mode      context: full transcript | tools/files: question only
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    └─ ConvoMemData(...)          hidden: answer, evidence_messages, evidence_positions, conversations
 </code></pre></div>
 <h2 id="why-modelspy-is-separate">Why <code>models.py</code> is separate<a class="headerlink" href="#why-modelspy-is-separate" title="Permanent link">&para;</a></h2>
 <p>The memory server runs as its own process (<code>python -m convomem_arena.servers.memory</code>). It receives the rollout's <code>TaskData</code> by importing its class, and it shares <code>MemoryState</code> with the task. Keeping both models in a module that imports neither the taskset nor the server avoids circular imports.</p>
