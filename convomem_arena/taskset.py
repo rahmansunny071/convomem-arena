@@ -46,6 +46,11 @@ from convomem_arena.servers.memory import MemoryToolset
 MemoryMode = Literal["context", "tools", "files"]
 FactScoring = Literal["judge", "exact_match"]
 
+# SELF_REFERENCE and CONTEXT_PROMPT are copied from Salesforce ConvoMem
+# (https://github.com/SalesforceAIResearch/ConvoMem/blob/main/src/main/scala/com/salesforce/crmmembench/evaluation/EvaluationUtils.scala, getModelAnswerPrompt).
+# Copyright (c) 2024 Salesforce, Inc. Licensed under the Apache License, Version 2.0 (full text:
+# LICENSE-Apache-2.0.txt in this package). Modified by convomem-arena: Scala interpolation is written
+# as str.format fields ({context}, {question}), and SELF_REFERENCE reuses one sentence of it.
 SELF_REFERENCE = (
     'If the User in the conversations refers to themselves ("I", "me", "my"), they are '
     "the person being asked about. Be direct and factual."

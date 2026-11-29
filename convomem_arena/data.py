@@ -122,6 +122,12 @@ def parse_filler_file(payload: dict) -> list[Conversation]:
     ]
 
 
+# mix, format_conversation and format_context are adapted from Salesforce ConvoMem
+# (StandardTestCasesGenerator, and EvaluationUtils.buildConversationContext in
+# https://github.com/SalesforceAIResearch/ConvoMem/blob/main/src/main/scala/com/salesforce/crmmembench/evaluation/EvaluationUtils.scala).
+# Copyright (c) 2024 Salesforce, Inc. Licensed under the Apache License, Version 2.0 (full text:
+# LICENSE-Apache-2.0.txt in this package). Modified by convomem-arena: rewritten in Python, with a
+# per-task seeded random.Random.
 def mix(
     evidence: list[Conversation],
     filler: list[Conversation],
@@ -155,6 +161,9 @@ def format_conversation(conversation: Conversation, number: int) -> str:
 def format_context(conversations: list[Conversation]) -> str:
     """The official `buildConversationContext` layout."""
     return "\n\n".join(format_conversation(c, i + 1) for i, c in enumerate(conversations))
+
+
+# End of the part adapted from Salesforce ConvoMem (Apache-2.0); the rest of this file is MIT.
 
 
 class HubSource:

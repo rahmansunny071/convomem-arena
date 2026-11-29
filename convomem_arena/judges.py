@@ -1,3 +1,12 @@
+# The judge prompts in this file (the *_PROMPT strings) are copied from Salesforce ConvoMem:
+# https://github.com/SalesforceAIResearch/ConvoMem/blob/main/src/main/scala/com/salesforce/crmmembench/questions/evidence/generation/AnsweringEvaluation.scala
+# Copyright (c) 2024 Salesforce, Inc. Licensed under the Apache License, Version 2.0; you may not
+# use them except in compliance with the License. Full text: LICENSE-Apache-2.0.txt in this package,
+# or http://www.apache.org/licenses/LICENSE-2.0. Distributed on an "AS IS" BASIS, WITHOUT
+# WARRANTIES OR CONDITIONS OF ANY KIND.
+# Modified by convomem-arena: Scala string interpolation ($question, ...) is written as str.format
+# fields ({question}, {answer}, {response}, {evidence}); the wording is unchanged.
+# The rest of this file is MIT-licensed (LICENSE at the repository root). See NOTICE.
 """ConvoMem's official RIGHT/WRONG judges, one per evaluation type.
 
 Prompts are copied from the ConvoMem reference implementation
