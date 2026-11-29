@@ -142,3 +142,32 @@ def test_strip_think():
     assert score_export.strip_think("<think>a\nb</think>\n Answer") == "Answer"
     assert score_export.strip_think("<think>cut off before the answer") == ""
     assert score_export.strip_think("Plain answer") == "Plain answer"
+
+
+def test_samples_judge_each_reply(tmp_path, rows_file):
+    seen = []
+
+    def model_fn(endpoint, prompt):
+        seen.append(endpoint.temperature)
+        return "You live in Lisbon." if len(seen) % 2 else "Porto, I think."
+
+    out = tmp_path / "out"
+    argv = ["--rows", str(rows_file), "--model-url", "http://127.0.0.1:8080/v1", "--model", "m"]
+    argv += ["--judge-model", "judge", "--out", str(out), "--limit", "1"]
+    score_export.main(
+        [*argv, "--samples", "2", "--temperature", "0.8"],
+        chat_fn=fake_chat([]),
+        model_fn=model_fn,
+    )
+    replies = [json.loads(x) for x in (out / "replies.jsonl").read_text().splitlines()]
+    assert [(r["id"], r["sample"], r["right"]) for r in replies] == [
+        (ROWS[0]["id"], 0, True),
+        (ROWS[0]["id"], 1, False),
+    ]
+    assert seen == [0.8, 0.8]
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["samples"] == 2 and summary["overall"]["n"] == 2
+    with pytest.raises(SystemExit, match="temperature"):
+        score_export.main([*argv, "--samples", "2"], chat_fn=fake_chat([]), model_fn=model_fn)
+    with pytest.raises(SystemExit, match="at least 1"):
+        score_export.main([*argv, "--samples", "0"], chat_fn=fake_chat([]), model_fn=model_fn)

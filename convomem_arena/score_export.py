@@ -1,18 +1,23 @@
 """Judge a model's answers to exported rows: `context` mode with the official judges.
 
     python -m convomem_arena.score_export --rows <export>/changing_facts.jsonl \\
-        --model-url http://127.0.0.1:8080/v1 --model base --out <scratch dir>/base
+        --model-url http://127.0.0.1:8080/v1 --model default_model --out <scratch dir>/base
 
 Each row from `convomem_arena.train_export` already holds the exact `context`-mode prompt. The model
 under test answers it through any OpenAI-compatible `/chat/completions` endpoint (for example
 `mlx_lm.server` serving a base model with or without a LoRA adapter), and the reply is graded with
 the official ConvoMem judge for its category (`judge_client.judge_answer`, local Ollama by default).
 
-Writes `<out>/replies.jsonl` (id, category, persona, reply, right, error) and `<out>/summary.json`:
+Writes `<out>/replies.jsonl` (id, category, persona, sample, reply, right, error) and
+`<out>/summary.json`:
 per-category `n` (all rows), `right`, `errors` (no reply or no verdict) and `accuracy`, where
 errors count as wrong (so `n` includes them, unlike `vellum_eval`'s summary). A `<think>` block in
 a reply is dropped before judging, and replies are capped at `--max-tokens` (1024). Both endpoints must be on this machine (loopback), so scoring never reaches
 a paid API, and the output folder must be outside this repository.
+
+Replies are greedy by default. `--samples N --temperature T` asks for N replies per row at
+temperature T instead (numbered by `sample`), each judged on its own, for example to build judged
+preference pairs; the summary then counts every sample.
 """
 
 from __future__ import annotations
@@ -39,7 +44,7 @@ def strip_think(reply: str) -> str:
 
 
 def model_chat(endpoint: JudgeEndpoint, prompt: str, max_tokens: int = 1024) -> str:
-    """The model under test: one user message, greedy, with room for the answer."""
+    """The model under test: one user message at the endpoint's temperature, room for the answer."""
     body = {
         "model": endpoint.model,
         "messages": [{"role": "user", "content": prompt}],
@@ -79,14 +84,20 @@ def score_rows(
     judge: JudgeEndpoint,
     chat_fn: ChatFn = chat,
     model_fn: ChatFn = model_chat,
+    samples: int = 1,
 ) -> list[dict]:
-    """One result per row: the reply and the judge's verdict (None when either step failed).
+    """`samples` results per row: the reply and the judge's verdict (None when a step failed).
 
     `model_fn` asks the model under test, `chat_fn` the judge.
     """
     results = []
-    for i, row in enumerate(rows, 1):
-        out = {"id": row["id"], "category": row["category"], "persona": row.get("persona")}
+    for i, (row, sample) in enumerate(((r, k) for r in rows for k in range(samples)), 1):
+        out = {
+            "id": row["id"],
+            "category": row["category"],
+            "persona": row.get("persona"),
+            "sample": sample,
+        }
         try:
             reply = strip_think(model_fn(model, row["prompt"]))
         except Exception as err:  # noqa: BLE001 - recorded per row
@@ -108,7 +119,7 @@ def score_rows(
             out["error"] = f"judge: {verdict.error}"[:300]
         results.append(out)
         if i % 10 == 0:
-            print(f"  scored {i}/{len(rows)}", flush=True)
+            print(f"  scored {i}/{len(rows) * samples}", flush=True)
     return results
 
 
@@ -145,8 +156,14 @@ def main(
     p.add_argument("--judge-url", default="http://127.0.0.1:11434/v1")
     p.add_argument("--limit", type=int, help="first N rows of each file")
     p.add_argument("--max-tokens", type=int, default=1024, help="reply length cap for the model")
+    p.add_argument("--samples", type=int, default=1, help="replies per row (default 1)")
+    p.add_argument("--temperature", type=float, default=0.0, help="model temperature (default 0)")
     p.add_argument("--out", required=True, help="output folder, outside this repository")
     args = p.parse_args(argv)
+    if args.samples < 1:
+        raise SystemExit("--samples must be at least 1")
+    if args.samples > 1 and args.temperature <= 0:
+        raise SystemExit("--samples above 1 needs --temperature above 0 (greedy replies repeat)")
     for name, url in (("--model-url", args.model_url), ("--judge-url", args.judge_url)):
         if not is_loopback(url):
             raise SystemExit(f"{name} must be a local (loopback) endpoint, got {url}")
@@ -158,7 +175,7 @@ def main(
     if missing:
         raise SystemExit(f"no such rows file: {', '.join(missing)}")
     rows = read_rows(paths, args.limit)
-    model = JudgeEndpoint(args.model_url, args.model, temperature=0.0)
+    model = JudgeEndpoint(args.model_url, args.model, temperature=args.temperature)
     judge = JudgeEndpoint(args.judge_url, args.judge_model)
     started = time.time()
     if model_fn is None:
@@ -166,7 +183,7 @@ def main(
         def model_fn(endpoint: JudgeEndpoint, prompt: str) -> str:
             return model_chat(endpoint, prompt, args.max_tokens)
 
-    results = score_rows(rows, model, judge, chat_fn, model_fn)
+    results = score_rows(rows, model, judge, chat_fn, model_fn, args.samples)
     out.mkdir(parents=True, exist_ok=True)
     (out / "replies.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
@@ -178,6 +195,8 @@ def main(
             "judge_model": args.judge_model,
             "rows": [x.name for x in paths],
             "limit": args.limit,
+            "samples": args.samples,
+            "temperature": args.temperature,
             "wall_seconds": round(time.time() - started),
         },
     )

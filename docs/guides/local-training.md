@@ -66,8 +66,12 @@ python -m convomem_arena.train_export --split test --allow-test \
   --categories changing_facts,abstention,preferences --history-size 12 --out <scratch>/test-export
 mlx_lm.server --model <base model> [--adapter-path <adapter>] --port 8080 &
 python -m convomem_arena.score_export --rows <scratch>/test-export/changing_facts.jsonl \
-  --model-url http://127.0.0.1:8080/v1 --model <base model> --out <scratch>/scores/adapter
+  --model-url http://127.0.0.1:8080/v1 --model default_model --out <scratch>/scores/adapter
 ```
+
+`--model default_model` matters: `mlx_lm.server` applies `--adapter-path` only to requests that
+name `default_model`, and a request naming the base model's id reloads the base without the
+adapter, so the "adapter" scores would silently be the base model's.
 
 Each row's `prompt` is the exact `context`-mode prompt, so this is the `context`-mode eval for
 those items. Every reply is graded with the official judge for its category (local Ollama
@@ -77,8 +81,12 @@ each file. A `<think>` block in a reply is dropped before judging, and replies a
 
 | Output | What it holds |
 |---|---|
-| `replies.jsonl` | One line per row: `id`, `category`, `persona`, `reply`, `right`, `error` |
-| `summary.json` | Per category: `n` (all rows), `right`, `errors` (no reply or no verdict), `accuracy` with errors counted as wrong; `overall`; `model`, `judge_model`, `rows`, `convomem_arena_version` |
+| `replies.jsonl` | One line per row and sample: `id`, `category`, `persona`, `sample`, `reply`, `right`, `error` |
+| `summary.json` | Per category: `n` (all replies), `right`, `errors` (no reply or no verdict), `accuracy` with errors counted as wrong; `overall`; `model`, `judge_model`, `rows`, `samples`, `temperature`, `convomem_arena_version` |
+
+Replies are greedy (temperature 0) by default. `--samples N --temperature T` asks for N replies
+per row at temperature T, each judged on its own: a judged right and a judged wrong reply to the
+same row make a preference pair for DPO. Sample on `dev` rows for training data, never on `test`.
 
 Both endpoints must be loopback URLs, so scoring never reaches a paid API, and `--out` must be
 outside the repository. Run it twice, base and base plus adapter, on the same rows to compare.
