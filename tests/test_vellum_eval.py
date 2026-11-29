@@ -6,6 +6,7 @@ the Hugging Face Hub.
 
 import json
 import os
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -285,3 +286,34 @@ def test_cli_refuses_a_folder_without_core_benchmark(tmp_path):
 
     with pytest.raises(SystemExit, match="core_benchmark"):
         main(["--source", ".", "--instance", "x", "--local-root", str(tmp_path), "--list-personas"])
+
+
+def test_restore_restarts_the_memory_worker(monkeypatch):
+    inst = VellumInstance("a", Path("/src"))
+    calls = []
+    monkeypatch.setattr(inst, "vellum", lambda *a, **kw: calls.append(("vellum", *a)) or "")
+    monkeypatch.setattr(inst, "wait_healthy", lambda: calls.append(("healthy",)))
+    status = iter(
+        ["Memory worker process is running (PID 7)", "Memory worker process is not running"]
+    )
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    def assistant(*a, **kw):
+        calls.append(a)
+        return next(status) if a[-1] == "status" else ""
+
+    monkeypatch.setattr(inst, "assistant", assistant)
+    inst.restore(Path("/b/x.vbundle"))
+    assert calls[0][:2] == ("vellum", "restore") and calls[1] == ("healthy",)
+    # after the restore is healthy, the worker restarts so it opens the restored databases;
+    # `start` waits until the old process has exited (stop only signals it)
+    assert calls[2:] == [
+        ("memory", "worker", "stop"),
+        ("memory", "worker", "status"),
+        ("memory", "worker", "status"),
+        ("memory", "worker", "start"),
+    ]
+    calls.clear()
+    monkeypatch.setattr(inst, "assistant", lambda *a, **kw: calls.append(a) or "")
+    inst.rebuild_memory_index()
+    assert calls == [("memory", "v3", "rebuild-index")]

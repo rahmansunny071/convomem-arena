@@ -127,6 +127,35 @@ class VellumInstance:
     def restore(self, path: Path) -> None:
         self.vellum("restore", self.name, "--from", str(path.expanduser().resolve()), timeout=900)
         self.wait_healthy()
+        self.restart_memory_worker()
+
+    def restart_memory_worker(self, timeout_s: float = 120) -> None:
+        """Restart the background memory worker after a restore.
+
+        `vellum restore` moves the old databases aside (`.pre-import-*`) and puts the bundle's in
+        place, but a running memory worker keeps the moved files open. It then never sees the
+        jobs that later imports queue (retrospectives, consolidation, embeddings), and builds
+        stall. A fresh worker opens the restored databases.
+        """
+        self.assistant("memory", "worker", "stop", check=False, timeout=120)
+        # `stop` only sends SIGTERM; `start` while the old process lives is a no-op.
+        deadline = time.time() + timeout_s
+        while "not running" not in self.assistant(
+            "memory", "worker", "status", check=False, timeout=60
+        ):
+            if time.time() > deadline:
+                raise TimeoutError(f"{self.name}: the memory worker did not stop")
+            time.sleep(1)
+        self.assistant("memory", "worker", "start", timeout=120)
+
+    def rebuild_memory_index(self) -> None:
+        """Drop the daemon's in-memory v3 lanes, so the next turn rebuilds them.
+
+        The lanes are cached in the daemon. After a restore or an overlay changed pages or
+        `memory.v3.*` keys, a rebuild makes the next turn read the current state. Instances
+        without memory v3 ignore the failure.
+        """
+        self.assistant("memory", "v3", "rebuild-index", check=False, timeout=120)
 
     def wait_healthy(self, timeout_s: float = 300) -> None:
         deadline = time.time() + timeout_s
