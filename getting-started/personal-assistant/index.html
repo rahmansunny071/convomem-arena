@@ -602,6 +602,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#score-a-candidate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Score a candidate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-start" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1513,6 +1524,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#score-a-candidate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Score a candidate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#before-you-start" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1609,6 +1631,32 @@
 </tr>
 </tbody>
 </table>
+<h2 id="score-a-candidate">Score a candidate<a class="headerlink" href="#score-a-candidate" title="Permanent link">&para;</a></h2>
+<p>To score a change to the assistant's memory (a prompt file, a config key) against an untouched run, pass it as an overlay. The harness applies it after every restore (the clean <code>--baseline</code> or a cached snapshot) and again before the questions, because a restore replaces the workspace and would wipe anything set up by hand:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.vellum_eval.run<span class="w"> </span>--source<span class="w"> </span>/path/to/vellum-assistant<span class="w"> </span>--instance<span class="w"> </span>vellum-rsi-eval<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--split<span class="w"> </span>dev<span class="w"> </span>--persona<span class="w"> </span>&lt;persona&gt;<span class="w"> </span>--baseline<span class="w"> </span>clean.vbundle<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--workspace-file<span class="w"> </span>./selector.md<span class="o">=</span>rsi-candidate/selector.md<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--config<span class="w"> </span>memory.v3.selectorPromptPath<span class="o">=</span>rsi-candidate/selector.md
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--workspace-file SRC=DEST</code></td>
+<td>Copy the file <code>SRC</code> to <code>DEST</code> under the instance workspace. <code>DEST</code> must be relative and stay inside the workspace (Vellum only loads prompt overrides from there). Repeatable.</td>
+</tr>
+<tr>
+<td><code>--config KEY=VALUE</code></td>
+<td>Run <code>assistant config set KEY VALUE</code> (the CLI reads <code>VALUE</code> as JSON, else as text). Applied after the files. Repeatable.</td>
+</tr>
+</tbody>
+</table>
+<p>Write-path keys (the consolidation or retrospective prompt) take effect because the overlay goes on before the history is imported. A cached snapshot (<code>--reuse-snapshot</code>) was built under whatever overlay was active then, so rebuild memory when a candidate changes the write path.</p>
 <p><code>summary.json</code> holds aggregates only, never questions or replies:</p>
 <table>
 <thead>
@@ -1637,6 +1685,10 @@
 <tr>
 <td><code>categories_requested</code>, <code>judge_model</code>, <code>dataset</code> (<code>hub</code> or <code>local</code>), <code>run_id</code>, <code>convomem_arena_version</code></td>
 <td>How it was run</td>
+</tr>
+<tr>
+<td><code>overlay</code></td>
+<td>The candidate: <code>config</code> (key, value) and <code>files</code> (destination, SHA-256), never file contents; both empty for an untouched run</td>
 </tr>
 </tbody>
 </table>
