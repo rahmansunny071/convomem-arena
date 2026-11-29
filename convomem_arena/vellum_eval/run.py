@@ -26,9 +26,17 @@ import json
 import re
 import time
 from collections import defaultdict
+from importlib import metadata
 from pathlib import Path
 
-from convomem_arena.data import FILLER_ROOT, HubSource
+from convomem_arena.data import (
+    CATEGORIES,
+    FILLER_ROOT,
+    HubSource,
+    LocalSource,
+    Source,
+    persona_split,
+)
 from convomem_arena.vellum_eval.instance import VellumInstance, reply_text
 from convomem_arena.vellum_eval.judge import JudgeEndpoint, judge_answer
 from convomem_arena.vellum_eval.plan import EvalPlan, build_plan, import_payload
@@ -117,11 +125,75 @@ def contains_answer(text: str, answer: str, threshold: float = 0.6, question: st
     return sum(t in low for t in terms) / len(terms) >= threshold
 
 
-def pick_persona(source: HubSource, needle: str) -> str:
+SUMMARY_SCHEMA = 1
+
+
+def personas(source: Source, split: str = "all") -> list[str]:
+    """Persona file names (from the filler folder) in `split`: `dev`, `test` or `all`."""
+    files = source.list_files(FILLER_ROOT)
+    return [p for p in files if split == "all" or persona_split(p) == split]
+
+
+def pick_persona(source: Source, needle: str, split: str = "all") -> str:
     matches = [p for p in source.list_files(FILLER_ROOT) if needle.lower() in p.lower()]
     if not matches:
         raise SystemExit(f"no persona matches {needle!r}")
-    return matches[0]
+    in_split = [p for p in matches if split == "all" or persona_split(p) == split]
+    if not in_split:
+        raise SystemExit(
+            f"persona {matches[0]!r} is in the {persona_split(matches[0])} split, not {split}"
+        )
+    return in_split[0]
+
+
+def parse_categories(value: str | None) -> list[str] | None:
+    """`--categories a,b` as a list; None (all categories) when empty."""
+    if not value:
+        return None
+    cats = [c.strip() for c in value.split(",") if c.strip()]
+    unknown = [c for c in cats if c not in CATEGORIES]
+    if unknown:
+        raise SystemExit(
+            f"unknown categories: {', '.join(unknown)} (known: {', '.join(CATEGORIES)})"
+        )
+    return cats
+
+
+def arena_version() -> str:
+    try:
+        return metadata.version("convomem-arena")
+    except metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def summarize(plan: EvalPlan, scores: list[dict], meta: dict) -> dict:
+    """The machine-readable result of one run (`summary.json`, schema `SUMMARY_SCHEMA`).
+
+    Only aggregates: counts and accuracy per category, never questions or replies.
+    """
+    per_category: dict[str, dict] = {}
+    for s in scores:
+        row = per_category.setdefault(s["category"], {"n": 0, "right": 0, "errors": 0})
+        if s.get("right") is None:
+            row["errors"] += 1
+            continue
+        row["n"] += 1
+        row["right"] += int(bool(s["right"]))
+    for row in per_category.values():
+        row["accuracy"] = row["right"] / row["n"] if row["n"] else None
+    n = sum(r["n"] for r in per_category.values())
+    right = sum(r["right"] for r in per_category.values())
+    return {
+        "schema": SUMMARY_SCHEMA,
+        "persona_file": plan.persona_file,
+        "split": persona_split(plan.persona_file),
+        "seed": plan.seed,
+        "history_size": len(plan.history),
+        "categories": per_category,
+        "overall": {"n": n, "right": right, "accuracy": right / n if n else None},
+        "convomem_arena_version": arena_version(),
+        **meta,
+    }
 
 
 def stage_build(inst: VellumInstance, plan: EvalPlan, out: Path, args) -> dict:
@@ -275,6 +347,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--instance", required=True)
     p.add_argument("--baseline", help=".vbundle to restore before building")
     p.add_argument("--persona", help="substring of the persona file name (new runs)")
+    p.add_argument(
+        "--split",
+        choices=["dev", "test", "all"],
+        default="all",
+        help="persona split (convomem_arena.data.persona_split); --persona must be in it",
+    )
+    p.add_argument("--categories", help="comma list of categories (default: all)")
+    p.add_argument("--local-root", help="local ConvoMem-layout dataset folder instead of the Hub")
+    p.add_argument(
+        "--list-personas", action="store_true", help="print the personas in --split and exit"
+    )
     p.add_argument("--per-category", type=int, default=1)
     p.add_argument("--history-size", type=int, default=14)
     p.add_argument("--max-evidence", type=int, default=2)
@@ -289,19 +372,34 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--run-dir", help="resume an existing run directory (keeps its plan)")
     args = p.parse_args(argv)
     stages = set(args.stages.split(","))
+    categories = parse_categories(args.categories)
+    if args.local_root:
+        local = LocalSource(args.local_root)
+        try:
+            local.check_layout()
+        except ValueError as err:
+            raise SystemExit(str(err)) from None
+        source: Source = local
+    else:
+        source = HubSource()
+    if args.list_personas:
+        print("\n".join(personas(source, args.split)))
+        return
+    if not args.run_dir and not args.persona:
+        raise SystemExit("--persona is required for a new run (see --list-personas)")
 
     if args.run_dir:
         out = Path(args.run_dir)
         plan = EvalPlan.model_validate_json((out / "plan.json").read_text())
         run_id = out.name
     else:
-        source = HubSource()
-        persona = pick_persona(source, args.persona)
+        persona = pick_persona(source, args.persona, args.split)
         plan = build_plan(
             persona,
             per_category=args.per_category,
             history_size=args.history_size,
             seed=args.seed,
+            categories=categories,
             max_evidence=args.max_evidence,
             source=source,
         )
@@ -336,6 +434,16 @@ def main(argv: list[str] | None = None) -> None:
         (out / "scores.jsonl").write_text("".join(json.dumps(s) + "\n" for s in scores))
         text = report(plan, build, scores)
         (out / "report.md").write_text(text)
+        meta = {
+            "run_id": run_id,
+            "judge_model": args.judge_model,
+            "max_evidence": args.max_evidence,
+            "categories_requested": sorted({q.category for q in plan.questions})
+            if args.run_dir
+            else (categories or list(CATEGORIES)),
+            "dataset": "local" if args.local_root else "hub",
+        }
+        (out / "summary.json").write_text(json.dumps(summarize(plan, scores, meta), indent=1))
         print(text)
 
 

@@ -200,3 +200,88 @@ def test_reply_text_reads_the_root_span():
         ]
     }
     assert reply_text(trace) == "640 dollars"
+
+
+def test_persona_split_is_stable_and_respects_the_fraction():
+    from convomem_arena.data import persona_split
+
+    names = [f"{i:04d}-uuid_Role_{i}.json" for i in range(400)]
+    first = [persona_split(n) for n in names]
+    assert first == [persona_split(n) for n in names]
+    share = first.count("test") / len(first)
+    assert 0.2 < share < 0.4
+    # pinned values: changing the hash would silently move held-out personas into dev
+    for n in ["0006-uuid_Role_6.json", "0007-uuid_Role_7.json", "0010-uuid_Role_10.json"]:
+        assert persona_split(n) == "test"
+    for n in ["0000-uuid_Role_0.json", "0001-uuid_Role_1.json", "0002-uuid_Role_2.json"]:
+        assert persona_split(n) == "dev"
+    assert persona_split(names[0], test_fraction=0.0) == "dev"
+    assert persona_split(names[0], test_fraction=1.0) == "test"
+
+
+def test_personas_and_pick_persona_follow_the_split():
+    import pytest
+
+    from convomem_arena.data import persona_split
+    from convomem_arena.vellum_eval.run import personas, pick_persona
+
+    source = FakeSource()
+    split = persona_split(PERSONA)
+    other = "test" if split == "dev" else "dev"
+    assert personas(source, split) == [PERSONA]
+    assert personas(source, other) == []
+    assert personas(source, "all") == [PERSONA]
+    assert pick_persona(source, "Test_Owner", split) == PERSONA
+    with pytest.raises(SystemExit, match="split"):
+        pick_persona(source, "Test_Owner", other)
+
+
+def test_parse_categories():
+    import pytest
+
+    from convomem_arena.vellum_eval.run import parse_categories
+
+    assert parse_categories(None) is None
+    assert parse_categories("changing_facts, abstention") == ["changing_facts", "abstention"]
+    with pytest.raises(SystemExit, match="unknown"):
+        parse_categories("changing_facts,nope")
+
+
+def test_summary_counts_only_judged_answers():
+    from convomem_arena.vellum_eval.run import SUMMARY_SCHEMA, summarize
+
+    plan = build_plan(PERSONA, per_category=2, history_size=6, seed=1, source=FakeSource())
+    scores = [
+        {"question_id": "a", "category": "user_facts", "right": True},
+        {"question_id": "b", "category": "user_facts", "right": False},
+        {"question_id": "c", "category": "changing_facts", "error": "timeout"},
+    ]
+    summary = summarize(plan, scores, {"judge_model": "fake"})
+    assert summary["schema"] == SUMMARY_SCHEMA
+    assert summary["categories"]["user_facts"] == {"n": 2, "right": 1, "errors": 0, "accuracy": 0.5}
+    assert summary["categories"]["changing_facts"] == {
+        "n": 0,
+        "right": 0,
+        "errors": 1,
+        "accuracy": None,
+    }
+    assert summary["overall"] == {"n": 2, "right": 1, "accuracy": 0.5}
+    assert summary["persona_file"] == PERSONA and summary["judge_model"] == "fake"
+    assert "question" not in json.dumps(summary).lower().replace("question_id", "")
+
+
+def test_cli_lists_personas_from_a_local_dataset(capsys):
+    from convomem_arena.vellum_eval.run import main
+
+    root = Path(__file__).parent / "fixtures" / "local_dataset"
+    main(["--source", ".", "--instance", "x", "--local-root", str(root), "--list-personas"])
+    assert capsys.readouterr().out.split() == ["me.json"]
+
+
+def test_cli_refuses_a_folder_without_core_benchmark(tmp_path):
+    import pytest
+
+    from convomem_arena.vellum_eval.run import main
+
+    with pytest.raises(SystemExit, match="core_benchmark"):
+        main(["--source", ".", "--instance", "x", "--local-root", str(tmp_path), "--list-personas"])
