@@ -39,6 +39,7 @@ from convomem_arena.data import (
 )
 from convomem_arena.vellum_eval.instance import VellumInstance, reply_text
 from convomem_arena.vellum_eval.judge import JudgeEndpoint, judge_answer
+from convomem_arena.vellum_eval.overlay import Overlay, parse_overlay
 from convomem_arena.vellum_eval.plan import EvalPlan, build_plan, import_payload
 
 FACT_CATEGORIES = {"user_facts", "assistant_facts", "changing_facts"}
@@ -196,7 +197,10 @@ def summarize(plan: EvalPlan, scores: list[dict], meta: dict) -> dict:
     }
 
 
-def stage_build(inst: VellumInstance, plan: EvalPlan, out: Path, args) -> dict:
+def stage_build(
+    inst: VellumInstance, plan: EvalPlan, out: Path, args, overlay: Overlay | None = None
+) -> dict:
+    overlay = overlay or Overlay()
     snapshot = (
         out.parent
         / "snapshots"
@@ -204,9 +208,13 @@ def stage_build(inst: VellumInstance, plan: EvalPlan, out: Path, args) -> dict:
     )
     if args.reuse_snapshot and snapshot.exists():
         inst.restore(snapshot)
+        overlay.apply(inst)
         return {"reused_snapshot": str(snapshot)}
     if args.baseline:
         inst.restore(Path(args.baseline).expanduser())
+    # A restore wipes config and workspace files, so the candidate goes on after it and before
+    # the history is imported: write-path keys then shape the memory that gets built.
+    overlay.apply(inst)
     # Retrospectives must be enabled even for the explicit runs below
     # (`runForkBasedRetrospective` returns "disabled" otherwise); the idle sweep
     # stays off. Both writers are switched off again before questions are asked.
@@ -370,7 +378,23 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", default="outputs/vellum-eval")
     p.add_argument("--stages", default="build,ask,score", help="comma list of build, ask, score")
     p.add_argument("--run-dir", help="resume an existing run directory (keeps its plan)")
+    p.add_argument(
+        "--config",
+        action="append",
+        metavar="KEY=VALUE",
+        help="candidate config key, applied after every restore (repeatable; VALUE is JSON or text)",
+    )
+    p.add_argument(
+        "--workspace-file",
+        action="append",
+        metavar="SRC=DEST",
+        help="copy SRC to DEST under the workspace after every restore (repeatable)",
+    )
     args = p.parse_args(argv)
+    try:
+        overlay = parse_overlay(args.config, args.workspace_file)
+    except ValueError as err:
+        raise SystemExit(str(err)) from None
     stages = set(args.stages.split(","))
     categories = parse_categories(args.categories)
     if args.local_root:
@@ -418,11 +442,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     if "build" in stages:
         print("[build] stage A", flush=True)
-        build = stage_build(inst, plan, out, args)
+        build = stage_build(inst, plan, out, args, overlay)
         (out / "build.json").write_text(json.dumps(build, indent=1))
     build = json.loads((out / "build.json").read_text()) if (out / "build.json").exists() else {}
     if "ask" in stages:
         print("[ask] stage B", flush=True)
+        overlay.apply(inst)
         answers = stage_ask(inst, plan, run_id)
         (out / "answers.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
     if "score" in stages:
@@ -442,6 +467,7 @@ def main(argv: list[str] | None = None) -> None:
             if args.run_dir
             else (categories or list(CATEGORIES)),
             "dataset": "local" if args.local_root else "hub",
+            "overlay": overlay.describe(),
         }
         (out / "summary.json").write_text(json.dumps(summarize(plan, scores, meta), indent=1))
         print(text)
