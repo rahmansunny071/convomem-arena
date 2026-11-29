@@ -1375,6 +1375,7 @@
 
 <h1 id="data-quality">Data quality<a class="headerlink" href="#data-quality" title="Permanent link">&para;</a></h1>
 <p><code>python -m convomem_arena.data_check --out outputs/data-check/run1</code> audits a sample of items with deterministic checks (no model calls). It samples a few items from each of several persona files in every category and evidence-count folder, so the sample is spread across personas.</p>
+<p>To audit a ConvoMem-layout folder on disk (for example a dataset built by pensieve-traces) instead of the Hub, pass <code>--local DIR</code>: <code>python -m convomem_arena.data_check --local path/to/dataset --items-per-file 1000 --out reports/</code>. It runs every check and writes the usual report, reading <code>DIR/core_benchmark/...</code> read-only and downloading nothing. A category or evidence-count folder that is missing is skipped. A persona with no filler file is skipped for the filler checks and is not counted among the filler-checked personas in the report. The default sample is a few items per persona file, so raise <code>--items-per-file</code> to cover a small dataset completely. <code>DIR</code> without a <code>core_benchmark</code> folder is an error.</p>
 <table>
 <thead>
 <tr>
