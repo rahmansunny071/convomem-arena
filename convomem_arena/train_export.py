@@ -48,7 +48,8 @@ def item_row(item: EvidenceItem, filler, history_size: int, seed: int) -> dict:
         f"{folder}/{item.evidence_count}_evidence/{item.persona_file.removesuffix('.json')}"
         f"/{item.item_index}"
     )
-    rng = random.Random(f"{seed}:{item_id}:h{history_size}")
+    # the same seed string as ConvoMemTaskset.build, so the mix equals the eval's for this size
+    rng = random.Random(f"{seed}:{item_id}/ctx{history_size}")
     conversations, _ = mix(item.conversations, filler, history_size, rng)
     return {
         "id": item_id,

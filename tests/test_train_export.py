@@ -136,3 +136,18 @@ def test_reward_with_a_fake_judge():
     assert reward(*args, judge=judge, chat_fn=boom) == 0.0
     facts = ("user_facts", "What is my dog called?", "Rex", "Spot.")
     assert reward(*facts, judge=judge, chat_fn=right, use_judge_for_facts=True) == 1.0
+
+
+def test_export_mix_matches_the_context_mode_task(tmp_path):
+    from convomem_arena.taskset import ConvoMemConfig, ConvoMemTaskset
+
+    source = TwoPersonaSource()
+    export(source, tmp_path, "dev", ["user_facts"], 4, seed=5)
+    row = read(tmp_path / "user_facts.jsonl")[0]
+    taskset = ConvoMemTaskset(ConvoMemConfig(seed=5, context_sizes=[4]))
+    from convomem_arena.data import EvidenceStream
+
+    stream = EvidenceStream(source, 5)
+    item = next(i for i in stream.category_items("user_facts", None) if i.persona_file == DEV)
+    task = taskset.build(item, stream.filler(DEV), 4)
+    assert task.data.prompt == row["prompt"]
