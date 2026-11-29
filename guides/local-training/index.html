@@ -1576,8 +1576,11 @@ on an OpenAI-compatible endpoint on this machine, for example <code>mlx_lm.serve
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--categories<span class="w"> </span>changing_facts,abstention,preferences<span class="w"> </span>--history-size<span class="w"> </span><span class="m">12</span><span class="w"> </span>--out<span class="w"> </span>&lt;scratch&gt;/test-export
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>mlx_lm.server<span class="w"> </span>--model<span class="w"> </span>&lt;base<span class="w"> </span>model&gt;<span class="w"> </span><span class="o">[</span>--adapter-path<span class="w"> </span>&lt;adapter&gt;<span class="o">]</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8080</span><span class="w"> </span><span class="p">&amp;</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.score_export<span class="w"> </span>--rows<span class="w"> </span>&lt;scratch&gt;/test-export/changing_facts.jsonl<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--model-url<span class="w"> </span>http://127.0.0.1:8080/v1<span class="w"> </span>--model<span class="w"> </span>&lt;base<span class="w"> </span>model&gt;<span class="w"> </span>--out<span class="w"> </span>&lt;scratch&gt;/scores/adapter
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--model-url<span class="w"> </span>http://127.0.0.1:8080/v1<span class="w"> </span>--model<span class="w"> </span>default_model<span class="w"> </span>--out<span class="w"> </span>&lt;scratch&gt;/scores/adapter
 </code></pre></div>
+<p><code>--model default_model</code> matters: <code>mlx_lm.server</code> applies <code>--adapter-path</code> only to requests that
+name <code>default_model</code>, and a request naming the base model's id reloads the base without the
+adapter, so the "adapter" scores would silently be the base model's.</p>
 <p>Each row's <code>prompt</code> is the exact <code>context</code>-mode prompt, so this is the <code>context</code>-mode eval for
 those items. Every reply is graded with the official judge for its category (local Ollama
 <code>qwen3:30b-a3b</code> by default; <code>--judge-model</code>, <code>--judge-url</code>). <code>--limit N</code> scores the first N rows of
@@ -1593,14 +1596,17 @@ each file. A <code>&lt;think&gt;</code> block in a reply is dropped before judgi
 <tbody>
 <tr>
 <td><code>replies.jsonl</code></td>
-<td>One line per row: <code>id</code>, <code>category</code>, <code>persona</code>, <code>reply</code>, <code>right</code>, <code>error</code></td>
+<td>One line per row and sample: <code>id</code>, <code>category</code>, <code>persona</code>, <code>sample</code>, <code>reply</code>, <code>right</code>, <code>error</code></td>
 </tr>
 <tr>
 <td><code>summary.json</code></td>
-<td>Per category: <code>n</code> (all rows), <code>right</code>, <code>errors</code> (no reply or no verdict), <code>accuracy</code> with errors counted as wrong; <code>overall</code>; <code>model</code>, <code>judge_model</code>, <code>rows</code>, <code>convomem_arena_version</code></td>
+<td>Per category: <code>n</code> (all replies), <code>right</code>, <code>errors</code> (no reply or no verdict), <code>accuracy</code> with errors counted as wrong; <code>overall</code>; <code>model</code>, <code>judge_model</code>, <code>rows</code>, <code>samples</code>, <code>temperature</code>, <code>convomem_arena_version</code></td>
 </tr>
 </tbody>
 </table>
+<p>Replies are greedy (temperature 0) by default. <code>--samples N --temperature T</code> asks for N replies
+per row at temperature T, each judged on its own: a judged right and a judged wrong reply to the
+same row make a preference pair for DPO. Sample on <code>dev</code> rows for training data, never on <code>test</code>.</p>
 <p>Both endpoints must be loopback URLs, so scoring never reaches a paid API, and <code>--out</code> must be
 outside the repository. Run it twice, base and base plus adapter, on the same rows to compare.</p>
 
