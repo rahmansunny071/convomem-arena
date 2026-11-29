@@ -80,4 +80,5 @@ If you use this environment, please cite ConvoMem:
 > ConvoMem, Salesforce AI Research, arXiv:2511.10523 (2025). Use the BibTeX from <https://arxiv.org/abs/2511.10523>.
 
 - **Dataset:** [Salesforce/ConvoMem](https://huggingface.co/datasets/Salesforce/ConvoMem), **CC-BY-NC-4.0** (non-commercial use only).
-- **Judge prompts and mixing algorithm:** ported verbatim from [SalesforceAIResearch/ConvoMem](https://github.com/SalesforceAIResearch/ConvoMem), **Apache License 2.0**.
+- **Code:** MIT (see [`LICENSE`](https://github.com/rahmansunny071/convomem-arena/blob/main/LICENSE)), except the parts below.
+- **Judge prompts, answer prompt and mixing algorithm:** copied or adapted from [SalesforceAIResearch/ConvoMem](https://github.com/SalesforceAIResearch/ConvoMem), **Apache License 2.0**, with Salesforce's notice kept in each file. [`NOTICE`](https://github.com/rahmansunny071/convomem-arena/blob/main/NOTICE) lists them.
