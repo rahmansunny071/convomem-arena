@@ -285,3 +285,18 @@ def test_cli_refuses_a_folder_without_core_benchmark(tmp_path):
 
     with pytest.raises(SystemExit, match="core_benchmark"):
         main(["--source", ".", "--instance", "x", "--local-root", str(tmp_path), "--list-personas"])
+
+
+def test_restore_restarts_the_memory_worker(monkeypatch):
+    inst = VellumInstance("a", Path("/src"))
+    calls = []
+    monkeypatch.setattr(inst, "vellum", lambda *a, **kw: calls.append(("vellum", *a)) or "")
+    monkeypatch.setattr(inst, "wait_healthy", lambda: calls.append(("healthy",)))
+    monkeypatch.setattr(inst, "assistant", lambda *a, **kw: calls.append(a) or "")
+    inst.restore(Path("/b/x.vbundle"))
+    assert calls[0][:2] == ("vellum", "restore") and calls[1] == ("healthy",)
+    # after the restore is healthy, the worker restarts so it opens the restored databases
+    assert calls[2:] == [("memory", "worker", "stop"), ("memory", "worker", "start")]
+    calls.clear()
+    inst.rebuild_memory_index()
+    assert calls == [("memory", "v3", "rebuild-index")]

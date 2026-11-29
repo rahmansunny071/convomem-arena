@@ -448,6 +448,7 @@ def main(argv: list[str] | None = None) -> None:
     if "ask" in stages:
         print("[ask] stage B", flush=True)
         overlay.apply(inst)
+        inst.rebuild_memory_index()  # lanes built before the overlay would ignore its v3 keys
         answers = stage_ask(inst, plan, run_id)
         (out / "answers.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers))
     if "score" in stages:
