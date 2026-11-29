@@ -1105,6 +1105,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/local-training/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Train a small model locally
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1596,11 +1624,11 @@
 </tr>
 <tr>
 <td><code>persona_file</code>, <code>split</code>, <code>seed</code>, <code>history_size</code>, <code>max_evidence</code></td>
-<td>The slice this run used</td>
+<td>The slice this run used. <code>split</code> is the persona's own split, whatever <code>--split</code> was.</td>
 </tr>
 <tr>
 <td><code>categories</code></td>
-<td>Per category: <code>n</code> (judged answers), <code>right</code>, <code>accuracy</code> (<code>null</code> when <code>n</code> is 0), <code>errors</code> (questions with no verdict)</td>
+<td>Per category: <code>n</code> (judged answers), <code>right</code>, <code>accuracy</code> (<code>null</code> when <code>n</code> is 0), <code>errors</code> (questions with no verdict; they are left out of <code>accuracy</code>, so a comparison should require <code>errors</code> to be 0 or count them as wrong)</td>
 </tr>
 <tr>
 <td><code>overall</code></td>
