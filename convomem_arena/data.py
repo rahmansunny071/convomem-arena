@@ -12,6 +12,7 @@ derived from the task id makes every mix reproducible.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections.abc import Iterator
@@ -167,6 +168,22 @@ def format_context(conversations: list[Conversation]) -> str:
 
 
 # End of the part adapted from Salesforce ConvoMem (Apache-2.0); the rest of this file is MIT.
+
+
+Split = Literal["dev", "test"]
+
+
+def persona_split(persona_file: str, test_fraction: float = 0.3) -> Split:
+    """Which split a persona belongs to: a stable hash of its file name, not `random`.
+
+    Every process, Python version and repo agrees on it, so a persona held out as `test`
+    for scoring never reaches a tuner or trainer that only reads `dev`.
+    """
+    if not 0.0 <= test_fraction <= 1.0:
+        raise ValueError(f"test_fraction must be between 0 and 1, got {test_fraction}")
+    digest = hashlib.sha256(persona_file.encode("utf-8")).digest()
+    bucket = int.from_bytes(digest[:8], "big") / 2**64
+    return "test" if bucket < test_fraction else "dev"
 
 
 class HubSource:

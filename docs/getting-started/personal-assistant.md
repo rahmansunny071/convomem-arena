@@ -25,7 +25,36 @@ python -m convomem_arena.vellum_eval.run \
   --per-category 2 --history-size 16
 ```
 
-`--source` is a vellum-assistant checkout (with `cli/` and `assistant/`), and `--instance` a hatched instance. To run the stages separately, use `--stages build`, then `--stages ask,score --run-dir outputs/vellum-eval/<run-id>`. Each run writes `plan.json`, `build.json`, `answers.jsonl`, `scores.jsonl` and a `report.md` with accuracy per category.
+`--source` is a vellum-assistant checkout (with `cli/` and `assistant/`), and `--instance` a hatched instance. To run the stages separately, use `--stages build`, then `--stages ask,score --run-dir outputs/vellum-eval/<run-id>`. Each run writes `plan.json`, `build.json`, `answers.jsonl`, `scores.jsonl`, a `report.md` with accuracy per category, and `summary.json` (below).
+
+## A fixed slice for comparing runs
+
+A tuning loop compares one run of the assistant with the next, so it needs the same slice of ConvoMem every time and a result it can read:
+
+```bash
+python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --instance vellum-rsi-eval \
+  --split dev --list-personas                                   # personas in the dev split
+python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --instance vellum-rsi-eval \
+  --split dev --persona <persona> --categories changing_facts,abstention,preferences \
+  --per-category 4 --seed 0 [--local-root /path/to/dataset]
+```
+
+| Option | What it does |
+|---|---|
+| `--categories a,b` | Ask only these categories (default: all six). |
+| `--split dev\|test\|all` | Keep to one persona split. `convomem_arena.data.persona_split(persona_file)` puts about 30% of personas in `test` by a stable hash of the file name, so every repo and run agrees which personas are held out. Tune on `dev`; report on `test`. `--persona` outside the split stops with an error. Default `all`. |
+| `--local-root DIR` | Read a local ConvoMem-layout folder (for example one built by pensieve-traces) instead of the Hub. A folder without `core_benchmark` stops with an error. |
+| `--list-personas` | Print the persona file names in `--split` and exit. |
+
+`summary.json` holds aggregates only, never questions or replies:
+
+| Field | Meaning |
+|---|---|
+| `schema` | `1`; bumped when a field changes meaning |
+| `persona_file`, `split`, `seed`, `history_size`, `max_evidence` | The slice this run used |
+| `categories` | Per category: `n` (judged answers), `right`, `accuracy` (`null` when `n` is 0), `errors` (questions with no verdict) |
+| `overall` | `n`, `right`, `accuracy` over all categories |
+| `categories_requested`, `judge_model`, `dataset` (`hub` or `local`), `run_id`, `convomem_arena_version` | How it was run |
 
 ## Before you start
 
