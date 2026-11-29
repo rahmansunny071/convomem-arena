@@ -46,6 +46,24 @@ python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --in
 | `--local-root DIR` | Read a local ConvoMem-layout folder (for example one built by pensieve-traces) instead of the Hub. A folder without `core_benchmark` stops with an error. |
 | `--list-personas` | Print the persona file names in `--split` and exit. |
 
+## Score a candidate
+
+To score a change to the assistant's memory (a prompt file, a config key) against an untouched run, pass it as an overlay. The harness applies it after every restore (the clean `--baseline` or a cached snapshot) and again before the questions, because a restore replaces the workspace and would wipe anything set up by hand:
+
+```bash
+python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --instance vellum-rsi-eval \
+  --split dev --persona <persona> --baseline clean.vbundle \
+  --workspace-file ./selector.md=rsi-candidate/selector.md \
+  --config memory.v3.selectorPromptPath=rsi-candidate/selector.md
+```
+
+| Option | What it does |
+|---|---|
+| `--workspace-file SRC=DEST` | Copy the file `SRC` to `DEST` under the instance workspace. `DEST` must be relative and stay inside the workspace (Vellum only loads prompt overrides from there). Repeatable. |
+| `--config KEY=VALUE` | Run `assistant config set KEY VALUE` (the CLI reads `VALUE` as JSON, else as text). Applied after the files. Repeatable. |
+
+Write-path keys (the consolidation or retrospective prompt) take effect because the overlay goes on before the history is imported. A cached snapshot (`--reuse-snapshot`) was built under whatever overlay was active then, so rebuild memory when a candidate changes the write path.
+
 `summary.json` holds aggregates only, never questions or replies:
 
 | Field | Meaning |
@@ -55,6 +73,7 @@ python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --in
 | `categories` | Per category: `n` (judged answers), `right`, `accuracy` (`null` when `n` is 0), `errors` (questions with no verdict; they are left out of `accuracy`, so a comparison should require `errors` to be 0 or count them as wrong) |
 | `overall` | `n`, `right`, `accuracy` over all categories |
 | `categories_requested`, `judge_model`, `dataset` (`hub` or `local`), `run_id`, `convomem_arena_version` | How it was run |
+| `overlay` | The candidate: `config` (key, value) and `files` (destination, SHA-256), never file contents; both empty for an untouched run |
 
 ## Before you start
 
