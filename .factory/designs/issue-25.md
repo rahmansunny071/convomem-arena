@@ -8,6 +8,7 @@ A wrong `local_root` silently yields 0 tasks, while `data_check --local` errors.
 - `LocalSource.list_files` skips entries that resolve outside the root (stray `.json` symlinks). Why: it is listing, so skipping one stray file is harmless and `read_json` is never reached for it. `read_json` still raises `ValueError` for escaping paths (decided in #18).
 - `taskset.py`: `load` calls `LocalSource(local_root).check_layout()` first, so the error names the path. Default config is untouched.
 - `data_check/__main__.py`: build the source and call `check_layout()` (on `ValueError`, `p.error(f"--local: {e}")`) before `out.mkdir`. The message keeps the existing wording.
+- Review follow-up: `read_json` raises `PathEscapesError(ValueError)` (new, in `data.py`). For a `LocalSource` only, `EvidenceStream._filler` and data_check's filler loading catch it next to `FileNotFoundError`, so an escaping filler file is treated like a missing one (no filler, data_check prints its note). A corrupt filler file (`JSONDecodeError`) still raises, and `HubSource` is not affected.
 - Docstring/doc text: `data.py` module docstring, `docs/reference/architecture.md` (`data.py` line and data-flow diagram), `docs/concepts/tasks.md`, `docs/reference/configuration.md` (`local_root` row: error when the folder is missing), README local-folder section, `CHANGELOG.md` Unreleased entry.
 
 ## Alternatives rejected

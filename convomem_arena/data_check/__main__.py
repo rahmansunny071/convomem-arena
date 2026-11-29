@@ -29,6 +29,7 @@ from convomem_arena.data import (
     FILLER_ROOT,
     HubSource,
     LocalSource,
+    PathEscapesError,
     Source,
 )
 from convomem_arena.data_check.checks import (
@@ -199,7 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     for i, pf in enumerate(chosen, 1):
         try:
             filler_for[pf] = load_filler(source, pf)
-        except FileNotFoundError:
+        except (FileNotFoundError, PathEscapesError):
             if not isinstance(source, LocalSource):
                 raise
             print(f"  filler {i}/{len(chosen)}: no filler file for {pf}, skipped", flush=True)

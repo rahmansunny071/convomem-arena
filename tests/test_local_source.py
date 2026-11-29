@@ -192,3 +192,34 @@ def test_data_check_with_a_wrong_local_dir_creates_no_out_folder(tmp_path, capsy
     assert err.value.code == 2
     assert "no core_benchmark folder in" in capsys.readouterr().err
     assert not out.exists()
+
+
+def escaping_filler(dataset: Path, tmp_path: Path) -> None:
+    filler = dataset / "core_benchmark/filler_conversations/me.json"
+    outside = tmp_path / "outside" / "me.json"
+    outside.parent.mkdir()
+    shutil.move(filler, outside)
+    filler.symlink_to(outside)
+
+
+def test_data_check_local_treats_an_escaping_filler_file_as_missing(dataset, tmp_path, monkeypatch):
+    monkeypatch.setattr("convomem_arena.data_check.__main__.HubSource", no_hub)
+    escaping_filler(dataset, tmp_path)
+    out = tmp_path / "out"
+    data_check.main(["--local", str(dataset), "--out", str(out)])
+    assert "Filler checks ran on 0 items (0 personas)." in (out / "report.md").read_text()
+
+
+def test_taskset_local_treats_an_escaping_filler_file_as_missing(dataset, tmp_path, monkeypatch):
+    monkeypatch.setattr("convomem_arena.taskset.HubSource", no_hub)
+    escaping_filler(dataset, tmp_path)
+    config = ConvoMemConfig(local_root=str(dataset), context_sizes=[4])
+    tasks = list(ConvoMemTaskset(config))
+    assert tasks
+    assert all(t.data.num_conversations == len(t.data.evidence_positions) for t in tasks)
+
+
+def test_a_corrupt_local_filler_file_still_raises(dataset):
+    (dataset / "core_benchmark/filler_conversations/me.json").write_text("{not json")
+    with pytest.raises(ValueError):
+        EvidenceStream(LocalSource(dataset), 0).filler("me.json")

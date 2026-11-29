@@ -207,6 +207,10 @@ class Source(Protocol):
     def read_json(self, path: str) -> dict: ...
 
 
+class PathEscapesError(ValueError):
+    """A `LocalSource` path resolves outside the dataset folder."""
+
+
 class LocalSource:
     """Reads a ConvoMem-layout dataset from a local folder (`<root>/core_benchmark/...`).
 
@@ -220,7 +224,7 @@ class LocalSource:
     def _resolve(self, path: str) -> Path:
         target = (self.root / path).resolve()
         if not target.is_relative_to(self.root):
-            raise ValueError(f"path escapes the dataset folder: {path}")
+            raise PathEscapesError(f"path escapes the dataset folder: {path}")
         return target
 
     def check_layout(self) -> None:
@@ -260,10 +264,12 @@ class EvidenceStream:
     def _filler(self, persona_file: str) -> list[Conversation]:
         try:
             payload = self.source.read_json(f"{FILLER_ROOT}/{persona_file}")
-        except FileNotFoundError:
+        except (FileNotFoundError, PathEscapesError):
             if not isinstance(self.source, LocalSource):
                 raise
-            return []  # a local dataset may have no filler for a persona: no filler is mixed in
+            # a local dataset may have no filler for a persona (or a filler file that links
+            # outside the folder): no filler is mixed in
+            return []
         return parse_filler_file(payload)
 
     def folder_items(self, category: str, evidence_count: int) -> Iterator[EvidenceItem]:
