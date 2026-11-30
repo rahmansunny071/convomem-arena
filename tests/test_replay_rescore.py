@@ -13,6 +13,7 @@ from convomem_arena.replay import cli
 from convomem_arena.replay import rescore as rescore_module
 from convomem_arena.replay.cache import VerdictCache, cache_key
 from convomem_arena.replay.driver import ScriptedHarness, TurnResult, replay
+from convomem_arena.replay.metrics import fact_terms
 from convomem_arena.replay.rescore import rescore
 from convomem_arena.replay.stream import load_stream
 from convomem_arena.replay.trace import Component, MemoryCall, RunConfig, RunDirError, WriteEvent
@@ -143,11 +144,83 @@ def test_window_and_coverage_change_results_not_traces(tmp_path):
     assert (tmp_path / "r" / "traces.jsonl").read_bytes() == traces
 
 
+def test_coverage_changes_a_write_metric(tmp_path):
+    stream = load_stream(FakeSource(), PERSONA, history_size=5)
+
+    def partial(turn):  # stores the first of the fact's two terms
+        if not turn.is_evidence:
+            return TurnResult("ok")
+        terms = fact_terms(turn, stream, turn.evidence_for[0])
+        assert len(terms) == 2  # one term stored: coverage 0.5
+        return TurnResult(
+            "ok",
+            memory_calls=[MemoryCall(kind="write", tool="remember")],
+            writes=[WriteEvent(item_id="m", text=" ".join(terms[:-1]))],
+        )
+
+    make_run(tmp_path / "r", 5, partial)
+    _, base = rescore(tmp_path / "r", min_coverage=0.5)
+    _, strict = rescore(tmp_path / "r", min_coverage=1.0)
+    assert base["macro"]["write_recall_w2"] > 0
+    assert strict["macro"]["write_recall_w2"] < base["macro"]["write_recall_w2"]
+
+
 def test_refuses_another_runs_metrics(tmp_path):
     make_run(tmp_path / "r", 4, saves_evidence)
     (tmp_path / "r" / "metrics.json").write_text(json.dumps({"run_ids": ["other"]}))
     with pytest.raises(RunDirError, match="other runs"):
         rescore(tmp_path / "r")
+
+
+def declines_evidence(turn):
+    if turn.is_evidence:
+        return TurnResult(
+            "ok", memory_calls=[MemoryCall(kind="write", tool="remember", declined=True)]
+        )
+    return TurnResult("ok")
+
+
+def test_pooled_figures_with_declined_saves(tmp_path):
+    make_run(tmp_path / "all" / "a", 6, saves_evidence, run_id="a")
+    make_run(tmp_path / "all" / "b", 6, declines_evidence, run_id="b")
+    make_run(tmp_path / "all" / "c", 6, lambda t: TurnResult("ok"), run_id="c")  # misses, no choice
+    metrics, summary = rescore(tmp_path / "all")
+    a, b = (load_stream(FakeSource(), PERSONA, history_size=6) for _ in range(2))
+    evidence = sum(t.is_evidence for t in a.turns)
+    assert evidence and a.turns == b.turns
+    rows = [p["metrics"] for p in metrics["personas"]]
+    assert rows[1]["call_declined_strict"] == evidence  # every miss of `b` is a choice
+    # independent calculation: `a` matches `evidence` turns, `b`'s misses are declined (out of the
+    # denominator), `c` misses `evidence` turns: recall is evidence / (3 * evidence - evidence)
+    assert summary["pooled"]["call_precision_strict"] == 1.0
+    assert summary["pooled"]["call_recall_strict"] == pytest.approx(0.5)
+    assert summary["macro_skipped_personas"]["call_precision_strict"] == 2  # `b` and `c`: no calls
+    assert summary["pooled"]["false_call_rate"] == 0.0
+
+
+def test_refuses_a_stray_summary_of_other_runs(tmp_path):
+    make_run(tmp_path / "r", 4, saves_evidence)
+    (tmp_path / "r" / "summary.json").write_text(json.dumps({"run_ids": ["other"]}))
+    with pytest.raises(RunDirError, match="delete it"):
+        rescore(tmp_path / "r")
+    assert json.loads((tmp_path / "r" / "summary.json").read_text()) == {"run_ids": ["other"]}
+
+
+def test_rescores_a_run_dir_written_before(tmp_path):
+    make_run(tmp_path / "r", 4, saves_evidence)
+    rescore(tmp_path / "r")
+    first = (tmp_path / "r" / "summary.json").read_bytes()
+    rescore(tmp_path / "r")  # both files carry this run's id: written again, same bytes
+    assert (tmp_path / "r" / "summary.json").read_bytes() == first
+
+
+def test_negative_window_is_refused(tmp_path):
+    make_run(tmp_path / "r", 4, saves_evidence)
+    with pytest.raises(ValueError, match="window"):
+        rescore(tmp_path / "r", window=-1)
+    with pytest.raises(SystemExit, match="window"):
+        cli.main(["rescore", "--run-dir", str(tmp_path / "r"), "--window", "-1"])
+    assert not (tmp_path / "r" / "metrics.json").exists()
 
 
 def test_refuses_a_tampered_manifest(tmp_path):
@@ -227,6 +300,9 @@ def test_cache_hits_misses_and_corrupt_entries(tmp_path):
     assert cache.get(key) is None
     cache.put(key, {"verdict": "RIGHT"})
     assert cache.get(key) == {"verdict": "RIGHT"}
+    null_error = cache_key("v1", "m", "null", "p")
+    cache.put(null_error, {"verdict": "RIGHT", "error": None})  # no error: cached and read back
+    assert cache.get(null_error) == {"verdict": "RIGHT", "error": None}
     cache.put(cache_key("v1", "m", "bad", "p"), {"error": "parse"})
     assert cache.get(cache_key("v1", "m", "bad", "p")) is None
     path = next(tmp_path.rglob(f"{key}.json"))
