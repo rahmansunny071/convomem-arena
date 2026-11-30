@@ -47,3 +47,9 @@ None for the maintainer. Decision taken: no guard on `options` (see Alternatives
 
 ## Size estimate
 S
+
+## Outcome (PR #89)
+
+- Manifest `stream` line carries `schema_version` (missing reads as 1); `RunDir.stream()` recomputes `stream_hash` and is the single place that checks it (the duplicate in `rescore.load_run` was removed in review).
+- `model_endpoint_host` is validated as `host[:port]` with IPv6 brackets kept; main-written configs (including `::1:8080`) still load, and it is not a resume key.
+- `append()` rejects turn ids outside the stream; `create()` writes manifest then config atomically with an fsync before the rename. Run dirs written by main resume and rescore on this head (checked in review).
