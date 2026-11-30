@@ -53,3 +53,10 @@ Review changes (design review on PR #85):
 
 ## Size estimate
 M
+
+## Outcome (PR #85)
+
+- Built as planned, with the review changes: `start` is `force_telemetry_off()`, enter `redirect_home`, `backend.reset`, `assert_telemetry_off()`; `close()` leaves the redirect. `GuardError` subclasses `ValueError`, so `cmd_run` turns it into a one-line exit.
+- `replay()` checks `work/` with `check_fresh_workdir` before `RunDir.create`, then `rollout_workdir(path, resume)`.
+- `tests/conftest.py` (autouse) clears the telemetry flags per test so `force_telemetry_off()` never leaks.
+- No extras added to `pyproject.toml`; judge endpoints (`rescore`, `judge-check`) are not covered (follow-up filed by the coordinator).

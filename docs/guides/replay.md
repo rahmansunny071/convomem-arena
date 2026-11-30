@@ -184,6 +184,58 @@ created, with a harness that has no `memory_backend()`. A harness opts in by hav
 the store. A run that stopped early (`--fail-fast`) is not probed. Both files hold text derived
 from ConvoMem rows and stay in the run directory.
 
+### Endpoint rules for a backend
+
+A backend that talks to a model or embedding endpoint lists every URL it is configured with in an
+optional `endpoints` attribute (it is not part of the Protocol; bm25 has none). The factory of a
+library backend must set every endpoint explicitly, with no library default, before it builds a
+client: a library that falls back to a hosted API when none is set would send conversation text
+off the machine. `--harness memory` checks each listed URL before the run starts.
+
+## Safety and privacy
+
+Conversation text stays on this machine. `convomem_arena.replay.guards` enforces it for
+`--harness memory` (the `vellum` harness drives a local test instance and is unchanged):
+
+- **Endpoint allow-list.** The chat endpoint and every endpoint a backend lists (model or
+  embedding) must be loopback: an IP literal in `127.0.0.0/8` or `::1`, or a name that resolves only
+  to such addresses. Anything else, a name that does not resolve, a non-http(s) scheme and user info
+  (`http://127.0.0.1@example.com`) are refused. `--allow-host HOST` (repeatable) allows one
+  non-loopback host; matching is case-insensitive, ignores the port and takes IPv6 with or without
+  brackets. The allowed hosts are recorded in `config.json` `options.allow_hosts`. The check runs
+  when the chat client is built and again before every request, and a refusal is never retried.
+  **A model server on another machine, for example a remote Ollama, now needs `--allow-host`.**
+  A DNS answer can change between the check and the connection; the loopback-only default is the
+  protection, not a guarantee against a hostile resolver.
+- **Telemetry off.** Before any optional library is imported, `MEM0_TELEMETRY`,
+  `ANONYMIZED_TELEMETRY`, `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and `DO_NOT_TRACK` are set to
+  their off values (see [Configuration](../reference/configuration.md#replay-safety)); the harness
+  checks them again after the backend's `reset` and refuses to start if one is on.
+  `config.json` records `options.telemetry: "off"`.
+- **A fresh working directory.** A run's `work/` must be empty (a new run with a non-empty `work/`
+  fails before anything is written), and two runs never share one: a run is one persona and a run
+  directory that holds a run is refused. While the harness runs, `HOME` and the XDG directories
+  point into `work/.home`, so a library's default `~/.something` store lands inside the run
+  directory. Backends take their paths from `run.workdir` only.
+- **Optional libraries.** A library is imported lazily with `guards.import_optional(name, extra)`,
+  which captures its import output and warnings and, when it is missing, fails with one line naming
+  the extra to install. Importing `convomem_arena.replay` imports no optional library.
+- **Local embeddings.** A backend that embeds text should use a local embedding model (for example
+  fastembed) so embedding calls never leave the machine; its embedding endpoint is subject to the
+  same allow-list.
+
+### Check that an endpoint honours a forced tool_choice
+
+Some libraries force a tool call to extract structured data. Not every server honours that.
+
+```bash
+python -m convomem_arena.replay check-endpoint --base-url http://127.0.0.1:11434/v1 --model qwen3:30b-a3b
+```
+
+It sends a request that forces one tool and passes only when the reply holds exactly that tool call
+with JSON arguments; otherwise it prints `fail:` with a hint and exits 1. A backend that needs
+forcing calls `guards.require_forced_tool_choice` once at start (cached per process).
+
 ## Write a harness
 
 A harness is any class with a `name`, a `version` and three async methods

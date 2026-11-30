@@ -17,6 +17,14 @@ from convomem_arena.replay.backends import get_backend, list_backends
 from convomem_arena.replay.backends.policies import ORACLE_POLICIES, POLICIES, get_policy
 from convomem_arena.replay.backends.retrieval import MODES
 from convomem_arena.replay.driver import EchoHarness, Harness, replay
+from convomem_arena.replay.guards import (
+    GuardError,
+    assert_allowed_endpoint,
+    assert_telemetry_off,
+    check_forced_tool_choice,
+    force_telemetry_off,
+    normalize_host,
+)
 from convomem_arena.replay.rescore import rescore
 from convomem_arena.replay.stream import Stream, load_stream, persona_stem
 from convomem_arena.replay.trace import Component, RunConfig, RunDirError, endpoint_host
@@ -118,6 +126,7 @@ MEMORY_FLAGS = {
     "chat_base_url": "--chat-base-url",
     "chat_model": "--chat-model",
     "chat_api_key_var": "--chat-api-key-var",
+    "allow_host": "--allow-host",
 }
 
 
@@ -130,11 +139,17 @@ def memory_harness(args: argparse.Namespace) -> Harness:
         raise SystemExit("--harness memory takes --backend-opt, not --harness-opt")
     if args.chat_api_key_var and args.chat_api_key_var not in os.environ:
         raise SystemExit(f"--chat-api-key-var: {args.chat_api_key_var} is not set")
+    force_telemetry_off()
     try:
         backend = get_backend(args.backend, **parse_options(args.backend_opt))
         policy = get_policy(args.write_policy or "every_turn")
+        assert_telemetry_off()
+        for url in getattr(backend, "endpoints", ()):
+            assert_allowed_endpoint(url, args.allow_host or ())
     except (KeyError, TypeError) as err:
         raise SystemExit(str(err.args[0] if err.args else err)) from None
+    except GuardError as err:
+        raise SystemExit(str(err)) from None
     endpoint = JudgeEndpoint(
         **{
             k: v
@@ -146,8 +161,12 @@ def memory_harness(args: argparse.Namespace) -> Harness:
             if v
         }
     )
+    try:
+        chat_model = EndpointChat(endpoint, allow_hosts=args.allow_host or ())
+    except GuardError as err:
+        raise SystemExit(str(err)) from None
     return MemoryAugmentedHarness(
-        EndpointChat(endpoint),
+        chat_model,
         backend,
         policy,
         args.retrieval or "topk",
@@ -206,7 +225,12 @@ def cmd_run(args: argparse.Namespace) -> None:
         options={
             "harness": sorted(options),
             **(
-                {"backend": sorted(parse_options(args.backend_opt)), "oracle": oracle}
+                {
+                    "backend": sorted(parse_options(args.backend_opt)),
+                    "oracle": oracle,
+                    "allow_hosts": sorted({normalize_host(h) for h in args.allow_host or ()}),
+                    "telemetry": "off",
+                }
                 if args.harness == "memory"
                 else {}
             ),
@@ -233,6 +257,18 @@ def cmd_run(args: argparse.Namespace) -> None:
     except ValueError as err:
         raise SystemExit(str(err)) from None
     print(json.dumps(summary.as_dict(), indent=1))
+
+
+def cmd_check_endpoint(args: argparse.Namespace) -> None:
+    try:
+        result = check_forced_tool_choice(
+            args.base_url, args.model, args.api_key_var, args.allow_host or ()
+        )
+    except GuardError as err:
+        raise SystemExit(str(err)) from None
+    print(f"{'pass' if result.ok else 'fail'}: {result.message}")
+    if not result.ok:
+        raise SystemExit(1)
 
 
 def cmd_rescore(args: argparse.Namespace) -> None:
@@ -347,6 +383,12 @@ def build_parser() -> argparse.ArgumentParser:
     memory.add_argument("--chat-base-url", help="OpenAI-compatible endpoint (default: Ollama)")
     memory.add_argument("--chat-model", help="chat model name")
     memory.add_argument("--chat-api-key-var", help="name of the environment variable with a key")
+    memory.add_argument(
+        "--allow-host",
+        action="append",
+        metavar="HOST",
+        help="allow a non-loopback model or embedding host (repeatable; recorded in config.json)",
+    )
     vellum = run.add_argument_group("--harness vellum")
     vellum.add_argument("--instance", help="dedicated, freshly hatched Vellum test instance")
     vellum.add_argument("--vellum-source", help="vellum-assistant checkout (cli/, assistant/)")
@@ -357,6 +399,17 @@ def build_parser() -> argparse.ArgumentParser:
     vellum.add_argument("--mlflow-url", default="http://127.0.0.1:5055")
     vellum.add_argument("--mlflow-experiment", default="vellum-rsi-eval")
     run.set_defaults(func=cmd_run)
+
+    check_ep = sub.add_parser(
+        "check-endpoint", help="check that a chat endpoint honours a forced tool_choice"
+    )
+    check_ep.add_argument("--base-url", default="http://127.0.0.1:11434/v1")
+    check_ep.add_argument("--model", required=True)
+    check_ep.add_argument("--api-key-var", help="env var holding the API key")
+    check_ep.add_argument(
+        "--allow-host", action="append", metavar="HOST", help="allow a non-loopback host"
+    )
+    check_ep.set_defaults(func=cmd_check_endpoint)
 
     score = sub.add_parser("rescore", help="recompute every metric from run directories, offline")
     score.add_argument("--run-dir", required=True, help="a run directory or a folder of them")

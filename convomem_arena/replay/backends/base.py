@@ -7,6 +7,11 @@ around a plain chat model and, later, a wrapper that exposes them to the model a
 State rule: a backend keeps all of its state in memory or under `run.workdir`, and takes every
 path from `run.workdir` only. `reset` gives the rollout a fresh store; when `run.resumed` it
 reloads whatever the backend persisted there instead, so a resumed run continues its own store.
+
+Endpoints: a backend that talks to a model or embedding endpoint lists every URL it is configured
+with in an optional `endpoints` attribute (not part of the Protocol), and its factory sets each
+one explicitly rather than leaving a library to default to a hosted API. `--harness memory`
+checks them with `guards.assert_allowed_endpoint` before the run starts.
 """
 
 from __future__ import annotations

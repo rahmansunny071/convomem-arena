@@ -273,7 +273,7 @@ def test_cli_run_records_backend_policy_oracle_and_warns(tmp_path, monkeypatch, 
     monkeypatch.setattr(cli, "stream_from_args", lambda args: stream)
     monkeypatch.setattr(
         "convomem_arena.replay.harnesses.memory.EndpointChat",
-        lambda endpoint: FakeChat(),
+        lambda endpoint, allow_hosts=(): FakeChat(),
     )
     monkeypatch.setattr(cli, "arena_version", lambda: "test")
     out = tmp_path / "run"
