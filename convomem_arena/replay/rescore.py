@@ -18,6 +18,7 @@ from pathlib import Path
 
 from convomem_arena.replay.backends.policies import ORACLE_POLICIES
 from convomem_arena.replay.cache import VerdictCache
+from convomem_arena.replay.judging.provisional import PROVISIONAL_FILE, provisional_prompts
 from convomem_arena.replay.metrics import (
     DEFAULT_COVERAGE,
     DEFAULT_WINDOW,
@@ -61,6 +62,7 @@ class RegisteredMetric:
     needs_judge: bool = False
     provisional: bool = False
     headline: list[str] = field(default_factory=list)  # keys; "{w}" is the window
+    judge_prompts: list[str] = field(default_factory=list)  # judge prompt ids; implies needs_judge
 
 
 REGISTRY: dict[str, RegisteredMetric] = {}
@@ -74,8 +76,17 @@ def register_metric(
     needs_judge: bool = False,
     provisional: bool = False,
     headline: list[str] | None = None,
+    judge_prompts: list[str] | None = None,
 ) -> None:
-    REGISTRY[name] = RegisteredMetric(name, fn, pool, needs_judge, provisional, headline or [])
+    REGISTRY[name] = RegisteredMetric(
+        name,
+        fn,
+        pool,
+        needs_judge or bool(judge_prompts),
+        provisional,
+        headline or [],
+        judge_prompts or [],
+    )
 
 
 def _memory(stream: Stream, records: list[TurnRecord], ctx: RescoreContext) -> dict:
@@ -179,6 +190,7 @@ def rescore(
     judges: bool = False,
     judge_model: str | None = None,
     cache_dir: str | Path | None = None,
+    provisional_file: str | Path | None = None,
 ) -> tuple[dict, dict]:
     """Recompute the metrics of the run(s) under `path`; write and return
     (`metrics.json`, `summary.json`)."""
@@ -206,6 +218,10 @@ def rescore(
         cache=VerdictCache(cache_dir or root / "verdicts") if judges else None,
     )
     active = [m for m in REGISTRY.values() if judges or not m.needs_judge]
+    failing_prompts: set[str] = set()
+    prov_path = Path(provisional_file) if provisional_file else root / PROVISIONAL_FILE
+    if judges and (provisional_file or prov_path.exists()):
+        failing_prompts = provisional_prompts(prov_path, judge_model)
 
     personas = []
     for run, (config, stream, records) in zip(runs, loaded):
@@ -265,7 +281,9 @@ def rescore(
         "macro": macro_values,
         "macro_skipped_personas": macro_skipped,
         "pooled": pooled,
-        "provisional": sorted(m.name for m in active if m.provisional),
+        "provisional": sorted(
+            m.name for m in active if m.provisional or failing_prompts.intersection(m.judge_prompts)
+        ),
         "convomem_arena_version": arena_version(),
     }
     metrics_path.write_text(json.dumps(metrics_doc, indent=1, sort_keys=True) + "\n", "utf-8")

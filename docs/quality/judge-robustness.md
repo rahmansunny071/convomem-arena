@@ -41,3 +41,18 @@ python -m convomem_arena.judge_check report --run-dir outputs/judge-check/run1
 Both judges catch a wrong response or a changed reference every time and ignore rewording, but neither notices when the question no longer asks what the response answers, or when the evidence contradicts it: they grade **response against reference**, not response against question or evidence. So a ConvoMem score from these judges says "the reply states the gold fact", nothing more. The misses on correct responses are all rubric categories, where the prompt demands every criterion. qwen's 4 unstable groups (3 on negated questions) show it is noisiest exactly where it is uncertain. Small samples (only 4 items exercise evidence) make these indications, not measurements.
 
 Endpoints default to local Ollama; any OpenAI-compatible endpoint works with `--judge-base-url` and `--judge-api-key-var`. Perturbations are machine-generated and checked only mechanically (present, actually different, numbers kept in paraphrases), so read `review.md` before trusting a report: a bad paraphrase makes a robust judge look fragile.
+
+## Replay judges
+
+Replay judge prompts (`convomem_arena.replay.judging`) answer with JSON and are checked the same way, with `python -m convomem_arena.replay judge-check`. Each prompt has a small hand-written, synthetic case file (never ConvoMem rows): cases with an expected verdict, paraphrased items, and changed items that carry their own expected verdict. Every baseline, paraphrase and change is judged `--repeats` times (default 3) **without** the verdict cache, and the majority is compared. Four rates per prompt:
+
+| Rate | Meaning |
+|---|---|
+| agreement | the baseline majority is the expected verdict |
+| paraphrase invariance | a paraphrase keeps the baseline's verdict |
+| change sensitivity | a changed item gets its own expected verdict |
+| stability | the repeats of a case or variant all agree and none errored |
+
+Verdicts are compared through the judge's `key` (default: the whole verdict), so a free-text field such as a reason can be left out of the comparison. A tied or all-error majority is left out of the invariance and sensitivity rates; an empty rate is `null` and fails.
+
+**The provisional rule.** A prompt whose four rates are not all at least the bar (`--bar`, default 0.9) is written to `provisional.json`. Rescore marks every metric that declares that prompt in `judge_prompts` as `provisional` in `summary.json` when the judge model matches. Matching is by `prompt_id` only, a conservative choice. The file is rewritten on every run, so a passing rerun clears it. Like all small samples, these rates are indications, and the case files are hand-written, so read them before trusting a pass.

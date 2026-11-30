@@ -114,7 +114,7 @@ def judge_cases(
 # ------------------------------------------------------------------ scoring
 
 
-def _majority(values: list[bool | None]) -> bool | None:
+def majority(values: list[bool | None]) -> bool | None:
     counts = Counter(v for v in values if v is not None)
     if not counts:
         return None
@@ -138,7 +138,7 @@ def score(rows: Iterable[dict]) -> list[dict]:
                 "kind": rs[0]["kind"],
                 "category": rs[0]["category"],
                 "variant": variant,
-                "verdict": _majority(verdicts),
+                "verdict": majority(verdicts),
                 "stable": len(set(verdicts)) == 1 and None not in verdicts,
                 "parse_failures": sum(r["error"] is not None for r in rs),
                 "n": len(rs),

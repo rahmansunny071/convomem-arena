@@ -1,0 +1,23 @@
+{
+  "prompt_id": "demo",
+  "cases": [
+    {
+      "id": "c1",
+      "item": {"id": "c1", "text": "I adopted a cat named Miso in May."},
+      "expected": {"label": "yes", "reason": "states the adoption"},
+      "paraphrases": [{"id": "c1p", "text": "In May I took in a cat called Miso."}],
+      "changes": [
+        {"item": {"id": "c1c", "text": "I adopted a dog named Rex in May."}, "expected": {"label": "no", "reason": "x"}}
+      ]
+    },
+    {
+      "id": "c2",
+      "item": {"id": "c2", "text": "I moved to Oakland in 2024."},
+      "expected": {"label": "yes", "reason": "states the move"},
+      "paraphrases": [{"id": "c2p", "text": "In 2024 I relocated to Oakland."}],
+      "changes": [
+        {"item": {"id": "c2c", "text": "I moved to Denver in 2024."}, "expected": {"label": "no", "reason": "x"}}
+      ]
+    }
+  ]
+}

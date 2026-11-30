@@ -292,7 +292,7 @@ needs `probes.jsonl` and `snapshot.json`; without them it is `null`. `injection_
 
 ```bash
 python -m convomem_arena.replay rescore --run-dir DIR [--window 2] [--coverage 0.6] \
-    [--judge-model NAME] [--no-judges] [--cache-dir DIR]
+    [--judge-model NAME] [--no-judges] [--cache-dir DIR] [--provisional-file FILE]
 ```
 
 recomputes every metric from the files of a run, **without the harness**, and writes
@@ -302,7 +302,7 @@ policy and retrieval mode. It checks that the manifest's turns still hash to the
 `stream_hash`, never changes `traces.jsonl`, and refuses to overwrite a `metrics.json` written for
 other runs. Change `--window` or `--coverage` and run it again: the traces stay as they are.
 
-With no judge metrics (none exist yet) or with `--no-judges`, rescore makes no network calls and
+With no judge metrics or with `--no-judges`, rescore makes no network calls and
 the same inputs give a byte-identical `metrics.json`.
 
 `metrics.json` holds, per persona, every metric and the per-turn match table. Metrics are
@@ -324,13 +324,46 @@ Aggregates only, never text (schema 1):
 | `macro` | per-persona mean of every ratio; personas where it is `null` are skipped and counted in `macro_skipped_personas` |
 | `pooled` | the same ratios computed over all personas together (sum of numerators over sum of denominators) |
 | `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, `injection_recall`, `injection_size_mean`, `probe_recall_facts`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
-| `provisional` | metrics whose judge prompt hasn't passed the robustness bar |
+| `provisional` | metrics that are registered as provisional, or whose `judge_prompts` include a prompt listed in `provisional.json` for the judge model in use (see "Judge robustness") |
 | `convomem_arena_version` | the version that computed it |
 
 ### Verdict cache
 
-Judge metrics (later issues) keep their verdicts in `<run-dir>/verdicts/` (or `--cache-dir`),
+Judge metrics keep their verdicts in `<run-dir>/verdicts/` (or `--cache-dir`),
 keyed by the sha256 of the prompt version, the judge model, the item id and the rendered prompt
 (`convomem_arena.replay.cache.VerdictCache`). A hit is reused; an error (transport, parse,
 timeout) is never cached, so a re-run judges only what failed. Entries are written atomically, and
 a corrupt one is judged again.
+
+### Judge infrastructure
+
+Replay judge prompts answer with a JSON object. `convomem_arena.replay.judging` holds what they
+share (the ConvoMem RIGHT/WRONG judges keep their own parser):
+
+- `extract_json_object(text)` returns the first balanced `{...}` object that parses, ignoring prose,
+  code fences and braces inside strings; `validate(model, obj)` is strict (unknown keys, wrong types
+  and missing fields are errors naming the field).
+- `ReplayJudge(prompt_id, prompt_version, render, schema, key=..., cases=...)` describes a prompt.
+  `run_judge(endpoint, judge, item, cache)` returns a verdict record
+  `{item_id, prompt_id, prompt_version, judge_model, verdict, raw}`, or an error record with an
+  `error` key instead of `verdict`. Errors are returned, never raised, and never cached; the cache
+  key is `cache_key(prompt_version, judge_model, item_id, rendered_prompt)`. `judge_once` is the
+  uncached call.
+- A metric declares the prompts it depends on with `register_metric(..., judge_prompts=[...])`
+  (this implies `needs_judge`).
+
+### Judge robustness check
+
+```bash
+python -m convomem_arena.replay judge-check --judge-model NAME [--repeats 3] [--bar 0.9] \
+    [--cases FILE] [--out outputs/replay-judge-check]
+```
+
+Run by hand against a local endpoint (`--judge-base-url`, `--judge-api-key-var`). It judges every
+registered replay prompt with its committed synthetic case file (`ReplayJudge.cases`, or `--cases`)
+and writes `report.json` (the four rates for every prompt, also printed) and `provisional.json` to
+`--out` (under the gitignored `outputs/`). `provisional.json` is written on every run, replacing the
+last one, and lists only the prompts below the bar (`prompts: []` when all pass). Rescore reads
+`<run-dir>/provisional.json` by default: copy the file there or pass `--provisional-file`. A
+prompt is matched by `prompt_id` only, whatever its version (conservative for now). See
+[Judge robustness](../quality/judge-robustness.md#replay-judges).

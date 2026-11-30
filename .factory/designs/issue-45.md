@@ -40,3 +40,6 @@ None. Approved: `summary.json` `provisional` is the only surface (no leaderboard
 
 ## Size estimate
 M
+
+## Build notes
+`provisional.json` read/write lives in `judging/provisional.py` (NEW; shared by CLI and rescore). Case-file `expected` values are full verdicts validated with the schema and compared through `key`. A tied or all-error baseline counts against agreement. `validate` checks unknown keys itself, since pydantic's `model_validate` has no `extra` argument across supported versions.
