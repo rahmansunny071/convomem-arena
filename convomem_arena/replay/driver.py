@@ -38,6 +38,7 @@ class TurnResult:
     memory_calls: list[MemoryCall] = field(default_factory=list)
     writes: list[WriteEvent] = field(default_factory=list)
     injections: list[Injection] = field(default_factory=list)
+    notes: dict = field(default_factory=dict)  # harness-specific observations, no text
 
 
 class TurnError(Exception):
@@ -144,6 +145,7 @@ def _record(turn: Turn, result: TurnResult | None, status: str, **kw) -> TurnRec
         memory_calls=result.memory_calls,
         writes=result.writes,
         injections=result.injections,
+        notes=result.notes,
         **kw,
     )
 

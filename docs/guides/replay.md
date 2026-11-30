@@ -67,6 +67,46 @@ come from one configuration. The harness's `start()` gets `run.resumed = True` a
 keeping the thread id under `run.workdir`). One that can't opens a new thread, and the turns after
 the resume then see no earlier context.
 
+## Replay through Vellum
+
+The `vellum` harness replays a persona into a **dedicated, freshly hatched Vellum test instance**
+(`vellum hatch --disable-platform`), never your everyday assistant: with `--baseline` it restores a
+snapshot over the instance's workspace, and every replayed turn writes to its memory.
+
+```bash
+python -m convomem_arena.replay run --persona Financial_Advisor --split dev --harness vellum \
+    --instance vellum-rsi-eval --vellum-source ~/src/vellum-assistant \
+    [--baseline ~/.vellum-rsi/eval/baseline.vbundle] [--settle-s 60] \
+    [--mlflow-url http://127.0.0.1:5055] [--mlflow-experiment vellum-rsi-eval] --smoke
+```
+
+Smoke-test one persona first (`--smoke`), then run it in full. `--instance` and `--vellum-source`
+are required. The instance needs MLflow turn tracing on, as for `vellum_eval`, and uses whatever
+model provider you configured; the harness adds no model calls of its own.
+
+- **Start.** A new run restores `--baseline` (if given) and waits until the instance is healthy.
+  All turns go to one conversation, keyed `convomem-replay:<run id>`; a resumed run uses the same
+  key and never restores over the memory built so far.
+- **Each turn.** `vellum message` on that key, then the finished turn's MLflow trace (the reply is
+  on its root span). Memory calls come from its tool spans (`remember` is a write, `recall` a
+  search, any other tool `other`); injections are the concept pages memory v3 chose for the turn
+  (`memory.v3.retrieve` span: page slugs, characters, a hash of their text); a turn with an
+  `ask_question` call is `suspended`.
+- **Settling.** After the trace, the harness waits until no memory job is pending or running and
+  the buffer has stopped growing between two polls, for at most `--settle-s` seconds (default 60).
+  A turn that hits the cap is recorded with `notes.settle_timed_out: true` and the run goes on.
+  (The buffer itself only drains when consolidation runs, so waiting for an empty buffer would hit
+  the cap on every turn.)
+- **Writes.** New buffer entries and new, changed or deleted concept pages since the previous
+  turn, attributed to the turn in which they first appear. A write that lands while a turn settles
+  counts for that turn; one that lands after the cap counts for the next, which the windowed
+  metrics match.
+- `config.json` records the instance name, the Vellum source commit, the baseline file name, the
+  settle cap and `retrospective_every: null` (no extra retrospective runs).
+
+Vellum has no explicit "declined to save" signal in its traces, so `declined_saves` stays 0 for
+this harness.
+
 ## Write a harness
 
 A harness is any class with a `name`, a `version` and three async methods

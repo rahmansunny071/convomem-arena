@@ -84,10 +84,32 @@ def make_harness(name: str, options: dict[str, str]) -> Harness:
     return factory(**options)
 
 
+def vellum_harness(args: argparse.Namespace) -> Harness:
+    from convomem_arena.replay.harnesses.vellum import VellumHarness
+    from convomem_arena.vellum_eval.instance import VellumInstance
+
+    if not args.instance or not args.vellum_source:
+        raise SystemExit(
+            "--harness vellum needs --instance (a dedicated, freshly hatched test instance, "
+            "never your everyday assistant) and --vellum-source"
+        )
+    instance = VellumInstance(
+        args.instance,
+        Path(args.vellum_source).expanduser(),
+        mlflow_url=args.mlflow_url,
+        mlflow_experiment=args.mlflow_experiment,
+    )
+    return VellumHarness(instance, baseline=args.baseline, settle_s=args.settle_s)
+
+
 def cmd_run(args: argparse.Namespace) -> None:
     stream = stream_from_args(args)
     options = parse_options(args.harness_opt)
-    harness = make_harness(args.harness, options)
+    if args.harness == "vellum":
+        harness = vellum_harness(args)
+    else:
+        harness = make_harness(args.harness, options)
+    describe = getattr(harness, "describe", None)
     max_turns = args.max_turns if args.max_turns is not None else (3 if args.smoke else None)
     if args.run_dir:
         run_dir = Path(args.run_dir)
@@ -103,7 +125,12 @@ def cmd_run(args: argparse.Namespace) -> None:
         convomem_arena_version=arena_version(),
         smoke=args.smoke,
         max_turns=max_turns,
-        options={"harness": sorted(options), "timeout_s": args.timeout, "retries": args.retries},
+        options={
+            "harness": sorted(options),
+            "timeout_s": args.timeout,
+            "retries": args.retries,
+            **({"harness_info": describe()} if describe else {}),
+        },
     )
     summary = asyncio.run(
         replay(
@@ -163,6 +190,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--timeout", type=float, default=600.0, help="seconds per turn")
     run.add_argument("--retries", type=int, default=2, help="retries after a transport error")
     run.add_argument("--fail-fast", action="store_true", help="stop at the first failed turn")
+    vellum = run.add_argument_group("--harness vellum")
+    vellum.add_argument("--instance", help="dedicated, freshly hatched Vellum test instance")
+    vellum.add_argument("--vellum-source", help="vellum-assistant checkout (cli/, assistant/)")
+    vellum.add_argument("--baseline", help=".vbundle restored before the first turn (new runs)")
+    vellum.add_argument(
+        "--settle-s", type=float, default=60.0, help="max seconds to wait for idle memory per turn"
+    )
+    vellum.add_argument("--mlflow-url", default="http://127.0.0.1:5055")
+    vellum.add_argument("--mlflow-experiment", default="vellum-rsi-eval")
     run.set_defaults(func=cmd_run)
 
     score = sub.add_parser("rescore", help="recompute every metric from run directories, offline")
