@@ -25,6 +25,12 @@ from convomem_arena.replay.metrics import (
     persona_metrics,
     ratio,
 )
+from convomem_arena.replay.retrieval_metrics import (
+    injection_metrics,
+    pool_injection,
+    pool_probes,
+    probe_metrics,
+)
 from convomem_arena.replay.stream import Stream, stream_hash
 from convomem_arena.replay.trace import CONFIG, RunConfig, RunDir, RunDirError, TurnRecord
 from convomem_arena.vellum_eval.run import arena_version
@@ -40,6 +46,7 @@ class RescoreContext:
     min_coverage: float = DEFAULT_COVERAGE
     judge_model: str | None = None
     cache: VerdictCache | None = None
+    run_dir: Path | None = None  # the run being scored (set per persona)
 
 
 MetricFn = Callable[[Stream, list[TurnRecord], RescoreContext], dict]
@@ -110,6 +117,15 @@ register_metric(
         "false_call_rate",
     ],
 )
+
+
+register_metric(
+    "injection",
+    injection_metrics,
+    pool=pool_injection,
+    headline=["injection_recall", "injection_size_mean"],
+)
+register_metric("probes", probe_metrics, pool=pool_probes, headline=["probe_recall_facts"])
 
 
 def find_runs(path: str | Path) -> list[RunDir]:
@@ -192,7 +208,8 @@ def rescore(
     active = [m for m in REGISTRY.values() if judges or not m.needs_judge]
 
     personas = []
-    for config, stream, records in loaded:
+    for run, (config, stream, records) in zip(runs, loaded):
+        ctx.run_dir = run.path
         entry: dict = {"run_id": config.run_id, "persona_file": stream.params.persona_file}
         merged: dict = {}
         turns: dict = {}

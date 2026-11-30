@@ -98,6 +98,9 @@ def test_macro_and_pooled_differ_on_unbalanced_personas(tmp_path):
         "write_f1_strict",
         "write_f1_w2",
         "false_call_rate",
+        "injection_recall",
+        "injection_size_mean",
+        "probe_recall_facts",
     }
 
 

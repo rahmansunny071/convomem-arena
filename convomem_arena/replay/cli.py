@@ -157,6 +157,8 @@ def memory_harness(args: argparse.Namespace) -> Harness:
 
 
 def cmd_run(args: argparse.Namespace) -> None:
+    if args.probe_k < 1:
+        raise SystemExit("--probe-k must be at least 1")
     stream = stream_from_args(args)
     options = parse_options(args.harness_opt)
     memory_extra: dict = {}
@@ -213,18 +215,23 @@ def cmd_run(args: argparse.Namespace) -> None:
             **({"harness_info": describe()} if describe else {}),
         },
     )
-    summary = asyncio.run(
-        replay(
-            harness,
-            stream,
-            run_dir,
-            config,
-            resume=args.resume,
-            timeout=args.timeout,
-            retries=args.retries,
-            fail_fast=args.fail_fast,
+    try:
+        summary = asyncio.run(
+            replay(
+                harness,
+                stream,
+                run_dir,
+                config,
+                resume=args.resume,
+                timeout=args.timeout,
+                retries=args.retries,
+                fail_fast=args.fail_fast,
+                probes=args.probes,
+                probe_k=args.probe_k,
+            )
         )
-    )
+    except ValueError as err:
+        raise SystemExit(str(err)) from None
     print(json.dumps(summary.as_dict(), indent=1))
 
 
@@ -270,6 +277,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--timeout", type=float, default=600.0, help="seconds per turn")
     run.add_argument("--retries", type=int, default=2, help="retries after a transport error")
+    run.add_argument(
+        "--probes",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="after the last turn, ask the memory backend every question and write probes.jsonl "
+        "and snapshot.json (default: on when the harness has a backend)",
+    )
+    run.add_argument("--probe-k", type=int, default=5, help="hits retrieved per probe (default 5)")
     run.add_argument("--fail-fast", action="store_true", help="stop at the first failed turn")
     memory = run.add_argument_group("--harness memory")
     memory.add_argument("--backend", help=f"memory backend (known: {', '.join(list_backends())})")

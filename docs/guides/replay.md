@@ -15,7 +15,7 @@ python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
     --harness <name or package.module:Class> [--harness-opt KEY=VALUE ...] \
     [--local-root PATH] [--categories user_facts,changing_facts] [--history-size 24] \
     [--out outputs/replay | --run-dir DIR] [--smoke] [--max-turns N] [--resume] \
-    [--timeout 600] [--retries 2] [--fail-fast]
+    [--timeout 600] [--retries 2] [--fail-fast] [--probes | --no-probes] [--probe-k 5]
 ```
 
 `--harness memory` wraps a plain chat model with a memory backend and adds its own flags
@@ -173,6 +173,17 @@ and a hash only. All of it stays in the run directory, which is never committed.
 records a hash of the prompt preamble in `options.harness_info.preamble_hash`, so runs made with a
 different preamble are not mistaken for the same harness.
 
+### End-of-run probes
+
+After the last turn a `--harness memory` run asks the **backend** (not the chat model) every
+labelled question: `backend.search(question, k)`, with `k` from `--probe-k` (default 5). It writes
+`probes.jsonl` (question id, `k`, the ranked ids of the hits, an `error` name if the search
+failed) and `snapshot.json` (the store's final items) into the run directory, so rescoring needs
+nothing else. `--no-probes` skips it; `--probes` insists on it and is an error, before any run directory is
+created, with a harness that has no `memory_backend()`. A harness opts in by having a `memory_backend()` method. `search` must not change
+the store. A run that stopped early (`--fail-fast`) is not probed. Both files hold text derived
+from ConvoMem rows and stay in the run directory.
+
 ## Write a harness
 
 A harness is any class with a `name`, a `version` and three async methods
@@ -256,6 +267,27 @@ Read the write numbers as approximate; the judge metrics (#46) exist partly for 
 `labels_excluded_unreplayable` and `labels_unmatched_evidence` count over the whole stream, the
 other counts over the replayed turns. `error` and `skipped` turns count as replayed.
 
+### Retrieval metrics
+
+These read what memory handed to the model, not what it stored. They are registered with rescore
+and need no harness.
+
+| Metric | Definition |
+|---|---|
+| `injection_recall`, `injection_needed`, `injection_hit` | For an evidence turn *k > 0* of a question (multi-evidence, `changing_facts`), each earlier evidence turn of the same question is a *needed fact*. It is a hit when the memory text injected for turn *k* holds at least `min_coverage` of that fact's terms (the same terms as the write metrics). Recall is hits / needed |
+| `probe_recall_facts`, `probe_recall_<category>` | Over `user_facts`, `assistant_facts` and `changing_facts`: the share of questions whose top-`k` retrieved items together hold at least `min_coverage` of the answer's key terms. `--coverage` applies at rescore time. Questions with an evidence turn that was not replayed, a failed search (`probe_errors`) or no key terms (`probe_unscorable`) are left out |
+| `probe_skipped_rubric`, `probe_abstention_questions` | `preferences` and `implicit_connections` are judged by rubric, not by a gold string, so they are counted and left out of recall. `abstention` wants nothing relevant retrieved, so it is counted and never scored as recall |
+| `injection_size_mean`, `injection_size_p95`, `injection_size_max`, `injection_chars_total`, `injection_items_mean`, `injection_turns` | Characters (and items) injected per replayed turn that recorded an injection; p95 is nearest-rank. Compare backends at equal recall |
+
+Limits: injection recall is an **approximation**. It only measures the turns the dataset lets us
+label (a later statement of a fact that needs an earlier one), says nothing about other turns, and
+matches whole words without stemming. The trace keeps only item ids for an injection, so the
+injected text is rebuilt from the text the store was sent before that turn, then from
+`snapshot.json`; ids that resolve to neither (for example Vellum's concept pages) are counted in
+`injection_unresolved_items` and contribute no text, so recall there reads low. Probe recall
+needs `probes.jsonl` and `snapshot.json`; without them it is `null`. `injection_size_p95` and
+`_max` are not pooled across personas.
+
 ## Rescore
 
 ```bash
@@ -291,7 +323,7 @@ Aggregates only, never text (schema 1):
 | `counts` | personas, replayed turns, evidence turns, suspended and error turns |
 | `macro` | per-persona mean of every ratio; personas where it is `null` are skipped and counted in `macro_skipped_personas` |
 | `pooled` | the same ratios computed over all personas together (sum of numerators over sum of denominators) |
-| `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
+| `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, `injection_recall`, `injection_size_mean`, `probe_recall_facts`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
 | `provisional` | metrics whose judge prompt hasn't passed the robustness bar |
 | `convomem_arena_version` | the version that computed it |
 

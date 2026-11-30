@@ -96,6 +96,10 @@ class MemoryAugmentedHarness:
             "char_budget": self.char_budget if self.retrieval == "inject_all" else None,
         }
 
+    def memory_backend(self) -> MemoryBackend:
+        """The backend the driver probes after the last turn."""
+        return self.backend
+
     async def start(self, run: RunContext) -> None:
         self.backend.reset(run)
 
