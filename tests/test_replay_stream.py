@@ -201,3 +201,78 @@ def test_cli_honours_the_split(monkeypatch):
     monkeypatch.setattr("convomem_arena.vellum_eval.run.persona_split", lambda p: "dev")
     with pytest.raises(SystemExit, match="split"):
         cli.main(["stream", "--persona", "me", "--local-root", str(FIXTURE), "--split", "test"])
+
+
+def _item(question: str, evidence: dict, *convs: dict) -> dict:
+    return {
+        "question": question,
+        "answer": "x",
+        "message_evidences": [evidence],
+        "conversations": list(convs),
+    }
+
+
+def test_short_evidence_does_not_label_longer_turns():
+    extra = _item(
+        "Which pet?",
+        {"text": "cat"},
+        conv("u2", ("User", "My cat is picky."), ("User", "The cat sat; another cat too.")),
+    )
+    stream = load_stream(FakeSource([extra]), PERSONA, history_size=5, categories=["user_facts"])
+    assert stream.unmatched_evidence == {"user_facts/1/1": 1}
+    assert not any("user_facts/1/1" in t.evidence_for for t in stream.turns)
+
+
+def test_containment_needs_word_boundaries():
+    extra = _item(
+        "Where?",
+        {"text": "I live in Den"},
+        conv("u2", ("User", "I live in Denver now."), ("User", "Well, I live in Den, really.")),
+    )
+    stream = load_stream(FakeSource([extra]), PERSONA, history_size=5, categories=["user_facts"])
+    hits = [t.id for t in stream.turns if "user_facts/1/1" in t.evidence_for]
+    assert hits == ["0000_Test_Owner/u2/1"]
+    assert stream.unmatched_evidence == {}
+
+
+def test_evidence_speaker_routes_text_spoken_on_both_sides():
+    def build(speaker: str | None) -> dict:
+        ev = {"text": "Try salmon treats for your cat."}
+        if speaker:
+            ev["speaker"] = speaker
+        return _item(
+            "What?",
+            ev,
+            conv("b1", ("User", "Try salmon treats for your cat."), ("Assistant", ev["text"])),
+        )
+
+    unlabeled = load_stream(
+        FakeSource([build(None)]), PERSONA, history_size=5, categories=["user_facts"]
+    )
+    assert unlabeled.unreplayable_evidence == {}
+    assert any("user_facts/1/1" in t.evidence_for for t in unlabeled.turns)
+
+    spoken = load_stream(
+        FakeSource([build("assistant")]), PERSONA, history_size=5, categories=["user_facts"]
+    )
+    assert spoken.unreplayable_evidence == {"user_facts/1/1": 1}
+    assert not any("user_facts/1/1" in t.evidence_for for t in spoken.turns)
+
+    user = load_stream(
+        FakeSource([build("user")]), PERSONA, history_size=5, categories=["user_facts"]
+    )
+    assert user.unreplayable_evidence == {}
+    assert any("user_facts/1/1" in t.evidence_for for t in user.turns)
+
+
+def test_missing_conversation_id_raises_a_clear_error():
+    extra = _item("Q?", {"text": "I like tea."}, conv("", ("User", "I like tea.")))
+    with pytest.raises(ValueError, match=rf"{PERSONA}: a conversation has no id"):
+        load_stream(FakeSource([extra]), PERSONA, history_size=5, categories=["user_facts"])
+
+
+def test_source_revision_reaches_the_stream():
+    source = FakeSource()
+    source.revision = "rev-abc"
+    stream = load_stream(source, PERSONA, history_size=5)
+    assert stream.dataset_revision == "rev-abc"

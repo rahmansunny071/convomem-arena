@@ -64,14 +64,21 @@ Two kinds of evidence can't be labelled, and both are counted, never dropped sil
 | `unreplayable_evidence` | evidence messages spoken by the **assistant** (for example `assistant_facts`). Replay never sends them, so their questions are left out of the call and write labels (`Stream.labelled_questions` lists the rest). |
 | `unmatched_evidence` | evidence messages that match no message of the question's conversations. |
 
-Two copies of an evidence conversation with the same id but different messages are an error,
-since the turn ids would no longer say which copy was replayed.
+An evidence message is matched to a user turn of its question's conversations by equality after
+normalising (case, punctuation, spacing). Evidence of three or more words may also match inside a
+longer turn, on whole-word boundaries; shorter evidence must match exactly, or it is counted in
+`unmatched_evidence`. When the data states the evidence speaker (`message_evidences[].speaker`),
+it decides whether the message is looked for among user turns or assistant messages.
+
+A conversation without an `id` is an error, since turn ids are built from it. Two copies of an
+evidence conversation with the same id but different messages are an error, since the turn ids would no longer say which copy was replayed.
 
 ## Inspect a stream
 
 ```bash
 python -m convomem_arena.replay stream --persona Financial_Advisor --split dev \
-    [--local-root PATH] [--categories user_facts,changing_facts] [--history-size 24]
+    [--local-root PATH] [--categories user_facts,changing_facts] [--per-category 2] [--max-evidence 2] \
+    [--history-size 24] [--seed 0]
 ```
 
 prints counts (turns, evidence turns, questions, unreplayable and unmatched evidence, the stream
