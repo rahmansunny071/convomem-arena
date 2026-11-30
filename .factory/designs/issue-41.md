@@ -19,6 +19,16 @@ Wiring:
 - CLI: `run --allow-host HOST` (repeatable, `--harness memory` only, same stray-flag rule as the other memory flags); `config.json` `options` gains `allow_hosts` (sorted) and `telemetry: "off"`. `check-endpoint --base-url URL --model NAME [--api-key-var VAR] [--allow-host HOST]` prints pass/fail and the hint, exit code 1 on failure.
 - `GuardError` at run start becomes a one-line `SystemExit`.
 
+Review changes (design review on PR #85):
+- `MemoryAugmentedHarness.start` calls `force_telemetry_off()`, then enters `redirect_home(run.workdir)`, then `backend.reset(run)`, then `assert_telemetry_off()`, so the direct-API path (no `memory_harness`) works and a backend that switches a flag on while setting up is refused. It stays inside `redirect_home` until `close()` leaves it, so `update`, `search` and the driver's end-of-run probes all run with HOME and XDG_* redirected.
+- `assert_allowed_endpoint` turns resolver failures (`socket.gaierror`) into `GuardError`. In `EndpointChat.reply` the guard call sits outside the `try` that maps `OSError` to a retried `TransportError`.
+- `--allow-host` matching is case-insensitive and handles IPv6 with or without brackets; port ignored.
+- `replay()` calls `rollout_workdir` before `RunDir.create` for new runs, so a non-empty `work/` leaves no run directory behind. Two rollouts never share a path because a run is one persona and `RunDir.create` refuses an existing run; the docs say so.
+- `endpoints` stays out of the `MemoryBackend` Protocol body; callers read `getattr(backend, "endpoints", ())`. The contract docs say a library backend's factory must set every endpoint explicitly before it builds a client.
+- A remote Ollama now needs `--allow-host` (behaviour change, documented). `vellum` harness untouched; `--allow-host` is memory-only.
+- Tests set flags with `monkeypatch.setenv/delenv`; the "backend start refused" test turns a flag on inside a fake backend's `reset`; a fake backend writing to `Path.home()` must land under `work/.home`. The CLI test's `EndpointChat` fake accepts `allow_hosts=` without weakening it.
+- Open questions: all three defaults approved. The judge-endpoint follow-up is filed by the coordinator.
+
 ## Alternatives rejected
 - Extend `score_export.is_loopback`: name-only, no resolution; left alone (no drive-by), `guards` is the one checker for replay.
 - A global `socket` monkeypatch blocking non-loopback connections: broad, fragile, hides which endpoint was wrong.
