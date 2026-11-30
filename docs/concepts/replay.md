@@ -62,12 +62,12 @@ Two kinds of evidence can't be labelled, and both are counted, never dropped sil
 | Field | What it counts |
 |---|---|
 | `unreplayable_evidence` | evidence messages spoken by the **assistant** (for example `assistant_facts`). Replay never sends them, so their questions are left out of the call and write labels (`Stream.labelled_questions` lists the rest). |
-| `unmatched_evidence` | evidence messages that match no message of the question's conversations. |
+| `unmatched_evidence` | evidence messages that match no message of the question's conversations under the matching rule below (including short evidence found only inside a longer turn, and evidence not found on its stated speaker's side). |
 
 An evidence message is matched to a user turn of its question's conversations by equality after
 normalising (case, punctuation, spacing). Evidence of three or more words may also match inside a
 longer turn, on whole-word boundaries; shorter evidence must match exactly, or it is counted in
-`unmatched_evidence`. When the data states the evidence speaker (`message_evidences[].speaker`),
+`unmatched_evidence`. When the data states a `User` or `Assistant` evidence speaker (`message_evidences[].speaker`),
 it decides whether the message is looked for among user turns or assistant messages.
 
 A conversation without an `id` is an error, since turn ids are built from it. Two copies of an

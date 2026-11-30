@@ -49,3 +49,9 @@ only grows by it). Stricter matching can move some real evidence from labelled t
 
 ## Size estimate
 S
+
+## Outcome (PR #88)
+
+- Stream matching: exact after `norm`, plus whole-word containment for evidence of 3+ words; the rest is counted in `unmatched_evidence`.
+- `PlannedQuestion.evidence_speakers` routes evidence to user turns or assistant messages when the data states a `User`/`Assistant` speaker. vellum_eval selection and scoring are unchanged (verified against main on the local fixture, seeds 0/1/7); every new `plan.json` gains the `evidence_speakers` key, and old plans load with `[]`.
+- A conversation without an id raises a `ValueError` naming the persona. Review improvements (two doc wording fixes) were applied in this PR.
