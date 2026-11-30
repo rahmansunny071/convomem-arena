@@ -1320,6 +1320,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#judge-infrastructure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Judge infrastructure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#judge-robustness-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Judge robustness check
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1914,6 +1936,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#judge-infrastructure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Judge infrastructure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#judge-robustness-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Judge robustness check
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2321,7 +2365,7 @@ needs <code>probes.jsonl</code> and <code>snapshot.json</code>; without them it 
 <code>_max</code> are not pooled across personas.</p>
 <h2 id="rescore">Rescore<a class="headerlink" href="#rescore" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>rescore<span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="w"> </span><span class="o">[</span>--window<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--coverage<span class="w"> </span><span class="m">0</span>.6<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--provisional-file<span class="w"> </span>FILE<span class="o">]</span>
 </code></pre></div>
 <p>recomputes every metric from the files of a run, <strong>without the harness</strong>, and writes
 <code>metrics.json</code> and <code>summary.json</code> into <code>DIR</code>. <code>DIR</code> is one run directory, or a folder whose
@@ -2329,7 +2373,7 @@ sub-folders are run directories (one per persona) made with the same harness, ba
 policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
 <code>stream_hash</code>, never changes <code>traces.jsonl</code>, and refuses to overwrite a <code>metrics.json</code> written for
 other runs. Change <code>--window</code> or <code>--coverage</code> and run it again: the traces stay as they are.</p>
-<p>With no judge metrics (none exist yet) or with <code>--no-judges</code>, rescore makes no network calls and
+<p>With no judge metrics or with <code>--no-judges</code>, rescore makes no network calls and
 the same inputs give a byte-identical <code>metrics.json</code>.</p>
 <p><code>metrics.json</code> holds, per persona, every metric and the per-turn match table. Metrics are
 registered with <code>convomem_arena.replay.rescore.register_metric(name, fn, pool=..., needs_judge=...,
@@ -2382,7 +2426,7 @@ provisional=..., headline=[...])</code>, so a new metric needs no change to resc
 </tr>
 <tr>
 <td><code>provisional</code></td>
-<td>metrics whose judge prompt hasn't passed the robustness bar</td>
+<td>metrics that are registered as provisional, or whose <code>judge_prompts</code> include a prompt listed in <code>provisional.json</code> for the judge model in use (see "Judge robustness")</td>
 </tr>
 <tr>
 <td><code>convomem_arena_version</code></td>
@@ -2391,11 +2435,39 @@ provisional=..., headline=[...])</code>, so a new metric needs no change to resc
 </tbody>
 </table>
 <h3 id="verdict-cache">Verdict cache<a class="headerlink" href="#verdict-cache" title="Permanent link">&para;</a></h3>
-<p>Judge metrics (later issues) keep their verdicts in <code>&lt;run-dir&gt;/verdicts/</code> (or <code>--cache-dir</code>),
+<p>Judge metrics keep their verdicts in <code>&lt;run-dir&gt;/verdicts/</code> (or <code>--cache-dir</code>),
 keyed by the sha256 of the prompt version, the judge model, the item id and the rendered prompt
 (<code>convomem_arena.replay.cache.VerdictCache</code>). A hit is reused; an error (transport, parse,
 timeout) is never cached, so a re-run judges only what failed. Entries are written atomically, and
 a corrupt one is judged again.</p>
+<h3 id="judge-infrastructure">Judge infrastructure<a class="headerlink" href="#judge-infrastructure" title="Permanent link">&para;</a></h3>
+<p>Replay judge prompts answer with a JSON object. <code>convomem_arena.replay.judging</code> holds what they
+share (the ConvoMem RIGHT/WRONG judges keep their own parser):</p>
+<ul>
+<li><code>extract_json_object(text)</code> returns the first balanced <code>{...}</code> object that parses, ignoring prose,
+  code fences and braces inside strings; <code>validate(model, obj)</code> is strict (unknown keys, wrong types
+  and missing fields are errors naming the field).</li>
+<li><code>ReplayJudge(prompt_id, prompt_version, render, schema, key=..., cases=...)</code> describes a prompt.
+  <code>run_judge(endpoint, judge, item, cache)</code> returns a verdict record
+  <code>{item_id, prompt_id, prompt_version, judge_model, verdict, raw}</code>, or an error record with an
+  <code>error</code> key instead of <code>verdict</code>. Errors are returned, never raised, and never cached; the cache
+  key is <code>cache_key(prompt_version, judge_model, item_id, rendered_prompt)</code>. <code>judge_once</code> is the
+  uncached call.</li>
+<li>A metric declares the prompts it depends on with <code>register_metric(..., judge_prompts=[...])</code>
+  (this implies <code>needs_judge</code>).</li>
+</ul>
+<h3 id="judge-robustness-check">Judge robustness check<a class="headerlink" href="#judge-robustness-check" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>judge-check<span class="w"> </span>--judge-model<span class="w"> </span>NAME<span class="w"> </span><span class="o">[</span>--repeats<span class="w"> </span><span class="m">3</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--bar<span class="w"> </span><span class="m">0</span>.9<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="o">[</span>--cases<span class="w"> </span>FILE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--out<span class="w"> </span>outputs/replay-judge-check<span class="o">]</span>
+</code></pre></div>
+<p>Run by hand against a local endpoint (<code>--judge-base-url</code>, <code>--judge-api-key-var</code>). It judges every
+registered replay prompt with its committed synthetic case file (<code>ReplayJudge.cases</code>, or <code>--cases</code>)
+and writes <code>report.json</code> (the four rates for every prompt, also printed) and <code>provisional.json</code> to
+<code>--out</code> (under the gitignored <code>outputs/</code>). <code>provisional.json</code> is written on every run, replacing the
+last one, and lists only the prompts below the bar (<code>prompts: []</code> when all pass). Rescore reads
+<code>&lt;run-dir&gt;/provisional.json</code> by default: copy the file there or pass <code>--provisional-file</code>. A
+prompt is matched by <code>prompt_id</code> only, whatever its version (conservative for now). See
+<a href="../../quality/judge-robustness/#replay-judges">Judge robustness</a>.</p>
 
 
 
