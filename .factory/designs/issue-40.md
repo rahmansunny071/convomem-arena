@@ -80,3 +80,11 @@ None (newest-items truncation and the fixed preamble are approved).
 
 ## Size estimate
 M
+
+## Outcome (PR #79)
+
+- Built as planned: `replay/backends/` (contract, registry, `bm25`, policies, retrieval) and `replay/harnesses/memory.py` (`MemoryAugmentedHarness`, `EndpointChat`).
+- Item ids are `m-<turn.id>`; resume reloads `work/items.jsonl`, last row per id wins; a fresh `reset` truncates only that file.
+- `WriteEvent.text` and topk queries carry text so the write metrics work; `Injection` is hash-only. One `Injection` per turn.
+- `labelled_turns` sets `options.oracle` and the CLI warns; `rescore` reads `ORACLE_POLICIES` from `policies.py`.
+- Review follow-ups (self-retrieval after crash-resume, resume config comparison, flag validation, isolation assertion) are in #80.
