@@ -60,6 +60,7 @@ python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --in
 | Option | What it does |
 |---|---|
 | `--workspace-file SRC=DEST` | Copy the file `SRC` to `DEST` under the instance workspace. `DEST` must be relative and stay inside the workspace (Vellum only loads prompt overrides from there). Repeatable. |
+| `--credential SERVICE:FIELD=FILE` | Store the file's value in the instance vault (`assistant credentials set`) after every restore, which wipes vault values. The file must be readable only by you (`chmod 600`) and is checked before the run starts. The value is kept out of logs, errors and run outputs, though it is on the `assistant` command line (visible in `ps`) for that moment. Repeatable. |
 | `--config KEY=VALUE` | Run `assistant config set KEY VALUE` (the CLI reads `VALUE` as JSON, else as text). Applied after the files. Repeatable. |
 
 Write-path keys (the consolidation or retrospective prompt) take effect because the overlay goes on before the history is imported. A cached snapshot (`--reuse-snapshot`) was built under whatever overlay was active then, so rebuild memory when a candidate changes the write path.
@@ -80,7 +81,7 @@ Write-path keys (the consolidation or retrospective prompt) take effect because 
 !!! warning "Use a dedicated instance"
     The build restores snapshots over the instance's workspace. Never point it at an assistant you use day to day.
 
-- **A freshly hatched instance** with `mlflowTracing.enabled`, connections and profiles for every call site, and a Claude Code token stored if call sites use the `claude-code` provider. A snapshot restore wipes that token's value, so set it again after each restore.
+- **A freshly hatched instance** with `mlflowTracing.enabled`, connections and profiles for every call site, and a Claude Code token if call sites use the `claude-code` provider. A snapshot restore wipes that token's value, so keep it in a file only you can read (`chmod 600`) and pass `--credential acp:claude_oauth_token=FILE`: the harness stores it again after every restore.
 - **A clean shell environment.** The harness strips `VELLUM_WORKSPACE_DIR` and `*_IPC_SOCKET_DIR` inherited from your shell; a profile that exports another instance's values would otherwise make daemons bind that instance's socket.
 - **The Vellum checkout's dependencies, the credential executor included.** `assistant config set` (the overlay, and any setup by hand) waits on the credential executor, so install it with the assistant: `bun install --frozen-lockfile --filter=@vellumai/assistant --filter=@vellumai/vellum-gateway --filter=@vellumai/credential-executor`.
 - **PID files survive a restore.** Bundles carry the `*.pid` files of the instance they were taken from, and `vellum restore` writes them over the live ones, so the next `vellum sleep` would miss the running assistant. The harness reads the live PID files before each restore, puts them back after it, and removes stale ones.

@@ -101,6 +101,7 @@ def make_harness(name: str, options: dict[str, str]) -> Harness:
 def vellum_harness(args: argparse.Namespace) -> Harness:
     from convomem_arena.replay.harnesses.vellum import VellumHarness
     from convomem_arena.vellum_eval.instance import VellumInstance
+    from convomem_arena.vellum_eval.run import parse_credentials
 
     if not args.instance or not args.vellum_source:
         raise SystemExit(
@@ -109,13 +110,19 @@ def vellum_harness(args: argparse.Namespace) -> Harness:
         )
     if args.harness_opt:
         raise SystemExit(
-            "--harness vellum takes --instance, --baseline and --settle-s, not --harness-opt"
+            "--harness vellum takes --instance, --baseline, --settle-s and --credential, "
+            "not --harness-opt"
         )
+    try:
+        credentials = parse_credentials(args.credential)
+    except ValueError as err:
+        raise SystemExit(str(err)) from None
     instance = VellumInstance(
         args.instance,
         Path(args.vellum_source).expanduser(),
         mlflow_url=args.mlflow_url,
         mlflow_experiment=args.mlflow_experiment,
+        credential_files=credentials,
     )
     return VellumHarness(instance, baseline=args.baseline, settle_s=args.settle_s)
 
@@ -404,6 +411,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     vellum.add_argument("--mlflow-url", default="http://127.0.0.1:5055")
     vellum.add_argument("--mlflow-experiment", default="vellum-rsi-eval")
+    vellum.add_argument(
+        "--credential",
+        action="append",
+        default=[],
+        metavar="SERVICE:FIELD=FILE",
+        help="a vault field stored again after every restore (repeatable; file chmod 600)",
+    )
     run.set_defaults(func=cmd_run)
 
     check_ep = sub.add_parser(

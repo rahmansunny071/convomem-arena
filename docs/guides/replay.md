@@ -88,6 +88,7 @@ snapshot over the instance's workspace, and every replayed turn writes to its me
 python -m convomem_arena.replay run --persona Financial_Advisor --split dev --harness vellum \
     --instance vellum-rsi-eval --vellum-source ~/src/vellum-assistant \
     [--baseline ~/.vellum-rsi/eval/baseline.vbundle] [--settle-s 60] \
+    [--credential acp:claude_oauth_token=~/.vellum-rsi/claude-token] \
     [--mlflow-url http://127.0.0.1:5055] [--mlflow-experiment vellum-rsi-eval] --smoke
 ```
 
@@ -112,6 +113,9 @@ model provider you configured; the harness adds no model calls of its own.
   A turn that hits the cap is recorded with `notes.settle_timed_out: true` and the run goes on.
   (The buffer itself only drains when consolidation runs, so waiting for an empty buffer would hit
   the cap on every turn.)
+- **Credentials.** `--credential SERVICE:FIELD=FILE` (repeatable) stores a vault value again
+  after the baseline restore, which wipes it; the file must be `chmod 600`. Use it for the Claude
+  Code token (`acp:claude_oauth_token`) when call sites run on the `claude-code` provider.
 - **Writes.** New buffer entries and new, changed or deleted concept pages since the previous
   turn, attributed to the turn in which they first appear. A write that lands while a turn settles
   counts for that turn; one that lands after the cap counts for the next, which the windowed
