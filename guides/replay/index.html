@@ -2511,8 +2511,8 @@ needs <code>probes.jsonl</code> and <code>snapshot.json</code>; without them it 
 <code>metrics.json</code> and <code>summary.json</code> into <code>DIR</code>. <code>DIR</code> is one run directory, or a folder whose
 sub-folders are run directories (one per persona) made with the same harness, backend, write
 policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
-<code>stream_hash</code>, never changes <code>traces.jsonl</code>, and refuses to overwrite a <code>metrics.json</code> written for
-other runs. Change <code>--window</code> or <code>--coverage</code> and run it again: the traces stay as they are.</p>
+<code>stream_hash</code>, never changes <code>traces.jsonl</code>, and refuses to overwrite a <code>metrics.json</code> or <code>summary.json</code> written for
+other runs (the error names the file to delete to start over). <code>--window</code> must be 0 or more. Change <code>--window</code> or <code>--coverage</code> and run it again: the traces stay as they are.</p>
 <p>With no judge metrics or with <code>--no-judges</code>, rescore makes no network calls and
 the same inputs give a byte-identical <code>metrics.json</code>.</p>
 <p><code>metrics.json</code> holds, per persona, every metric and the per-turn match table. Metrics are
@@ -2528,6 +2528,14 @@ provisional=..., headline=[...])</code>, so a new metric needs no change to resc
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>schema</code></td>
+<td>the summary format version (1)</td>
+</tr>
+<tr>
+<td><code>run_ids</code></td>
+<td>the <code>run_id</code> of every run scored, sorted; a <code>metrics.json</code> or <code>summary.json</code> with other ids is never overwritten</td>
+</tr>
 <tr>
 <td><code>harness</code>, <code>backend</code>, <code>write_policy</code>, <code>retrieval_mode</code></td>
 <td>what was run</td>
@@ -2554,7 +2562,11 @@ provisional=..., headline=[...])</code>, so a new metric needs no change to resc
 </tr>
 <tr>
 <td><code>macro</code></td>
-<td>per-persona mean of every ratio; personas where it is <code>null</code> are skipped and counted in <code>macro_skipped_personas</code></td>
+<td>per-persona mean of every ratio; personas where it is <code>null</code> are skipped</td>
+</tr>
+<tr>
+<td><code>macro_skipped_personas</code></td>
+<td>for each ratio, how many personas were skipped because it was <code>null</code></td>
 </tr>
 <tr>
 <td><code>pooled</code></td>
