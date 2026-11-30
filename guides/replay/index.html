@@ -1187,6 +1187,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory backends
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Memory backends">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The contract
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-policies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write policies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#retrieval-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrieval modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#write-a-harness" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1703,6 +1753,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#memory-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory backends
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Memory backends">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The contract
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#write-policies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Write policies
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#retrieval-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrieval modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#write-a-harness" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1797,6 +1897,10 @@ assistant under test (a <strong>harness</strong>) and records what happened on e
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="o">[</span>--out<span class="w"> </span>outputs/replay<span class="w"> </span><span class="p">|</span><span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--smoke<span class="o">]</span><span class="w"> </span><span class="o">[</span>--max-turns<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>--resume<span class="o">]</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="o">[</span>--timeout<span class="w"> </span><span class="m">600</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--retries<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--fail-fast<span class="o">]</span>
 </code></pre></div>
+<p><code>--harness memory</code> wraps a plain chat model with a memory backend and adds its own flags
+(<code>--backend</code>, <code>--backend-opt</code>, <code>--write-policy</code>, <code>--retrieval</code>, <code>--top-k</code>, <code>--char-budget</code>,
+<code>--chat-base-url</code>, <code>--chat-model</code>, <code>--chat-api-key-var</code>); see <a href="#memory-backends">Memory backends</a>.
+Those flags with any other harness are an error.</p>
 <ul>
 <li>Turns are sent <strong>strictly in order</strong>, each only after the previous one ended, into <strong>one
   continuous thread</strong>: the harness is started once per call and never opens a new thread
@@ -1903,34 +2007,129 @@ model provider you configured; the harness adds no model calls of its own.</p>
 </ul>
 <p>Vellum has no explicit "declined to save" signal in its traces, so <code>declined_saves</code> stays 0 for
 this harness.</p>
+<h2 id="memory-backends">Memory backends<a class="headerlink" href="#memory-backends" title="Permanent link">&para;</a></h2>
+<p><code>--harness memory</code> compares memory systems on the same plain chat model. The chat model is any
+OpenAI-compatible endpoint (<code>--chat-base-url</code>, <code>--chat-model</code>; <code>--chat-api-key-var</code> names the
+environment variable that holds a key, which must be set before the run starts). The backend is
+what differs:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>run<span class="w"> </span>--persona<span class="w"> </span>Financial_Advisor<span class="w"> </span>--split<span class="w"> </span>dev<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span>--harness<span class="w"> </span>memory<span class="w"> </span>--backend<span class="w"> </span>bm25<span class="w"> </span>--write-policy<span class="w"> </span>every_turn<span class="w"> </span>--retrieval<span class="w"> </span>topk<span class="w"> </span>--top-k<span class="w"> </span><span class="m">5</span>
+</code></pre></div>
+<p>Per turn the harness retrieves from the backend, puts the memory and the current user message in
+one prompt (the model never sees the earlier thread, or memory would not be what is measured),
+asks the chat model, then lets the write policy decide whether the backend gets <code>update</code>.</p>
+<h3 id="the-contract">The contract<a class="headerlink" href="#the-contract" title="Permanent link">&para;</a></h3>
+<p>A backend (<code>convomem_arena.replay.backends.base.MemoryBackend</code>) has a <code>name</code>, a <code>version</code> and:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reset(run)</code></td>
+<td>a fresh store for this rollout; keep all state in memory or under <code>run.workdir</code>, and take paths only from it. With <code>run.resumed</code> it reloads what it persisted there instead</td>
+</tr>
+<tr>
+<td><code>update(turn, reply) -&gt; list[WriteEvent]</code></td>
+<td>the write path; return what the store received (the item id and its text)</td>
+</tr>
+<tr>
+<td><code>search(query, k) -&gt; list[MemoryHit]</code></td>
+<td>the retrieval path, best first</td>
+</tr>
+<tr>
+<td><code>snapshot() -&gt; list[MemoryItem]</code></td>
+<td>everything stored, oldest first</td>
+</tr>
+</tbody>
+</table>
+<p>Register one with <code>register_backend(name, factory)</code>; <code>get_backend(name, **options)</code> builds it
+(<code>--backend-opt KEY=VALUE</code>, repeatable; <code>config.json</code> records the option names only). The factory is
+called on first use, so a backend that needs an optional library imports it there and listing
+backends never imports one. The built-in <code>bm25</code> backend stores each user turn under the id
+<code>m-&lt;turn id&gt;</code> (a turn sent twice overwrites its own item) in <code>&lt;run dir&gt;/work/items.jsonl</code> and
+retrieves with BM25; it needs no model and nothing beyond the base install.</p>
+<h3 id="write-policies">Write policies<a class="headerlink" href="#write-policies" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th><code>--write-policy</code></th>
+<th><code>update</code> is called</th>
+<th>Rankable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>every_turn</code> (default)</td>
+<td>after every turn</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>labelled_turns</code></td>
+<td>only after evidence turns</td>
+<td>no: an <strong>oracle</strong></td>
+</tr>
+</tbody>
+</table>
+<p><code>labelled_turns</code> writes exactly where a fact is, so its call and write scores are trivially high
+(call F1 of 1.0 says nothing). The run is flagged: <code>config.json</code> has <code>options.oracle: true</code>,
+<code>summary.json</code> has <code>oracle: true</code>, and the command prints a warning. Rankings leave oracle runs out.</p>
+<h3 id="retrieval-modes">Retrieval modes<a class="headerlink" href="#retrieval-modes" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th><code>--retrieval</code></th>
+<th>Memory in the prompt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>topk</code> (default)</td>
+<td>the <code>--top-k</code> best hits (default 5) for the turn's text, recorded as a <code>search</code> call</td>
+</tr>
+<tr>
+<td><code>inject_all</code></td>
+<td>everything stored; with <code>--char-budget N</code>, the newest whole items that fit, in stored order</td>
+</tr>
+</tbody>
+</table>
+<p>Every turn records one <code>Injection</code> (item ids in rank order for <code>topk</code>, empty when nothing was
+injected). The trace holds the stored item text in <code>WriteEvent.text</code> and the query in the <code>search</code>
+call, as the vellum harness does, so the write metrics can read them; an <code>Injection</code> holds ids, size
+and a hash only. All of it stays in the run directory, which is never committed. <code>config.json</code>
+records a hash of the prompt preamble in <code>options.harness_info.preamble_hash</code>, so runs made with a
+different preamble are not mistaken for the same harness.</p>
 <h2 id="write-a-harness">Write a harness<a class="headerlink" href="#write-a-harness" title="Permanent link">&para;</a></h2>
 <p>A harness is any class with a <code>name</code>, a <code>version</code> and three async methods
 (<code>convomem_arena.replay.driver.Harness</code>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.driver</span><span class="w"> </span><span class="kn">import</span> <span class="n">RunContext</span><span class="p">,</span> <span class="n">TransportError</span><span class="p">,</span> <span class="n">TurnResult</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.stream</span><span class="w"> </span><span class="kn">import</span> <span class="n">Turn</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.trace</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryCall</span><span class="p">,</span> <span class="n">WriteEvent</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">MyHarness</span><span class="p">:</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">name</span> <span class="o">=</span> <span class="s2">"my-assistant"</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">version</span> <span class="o">=</span> <span class="s2">"0.1"</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">base_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"http://127.0.0.1:8080"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">base_url</span> <span class="o">=</span> <span class="n">base_url</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">run</span><span class="p">:</span> <span class="n">RunContext</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>  <span class="c1"># open one new thread; run.workdir is a fresh folder for this run</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">turn</span><span class="p">:</span> <span class="n">Turn</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TurnResult</span><span class="p">:</span>
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>        <span class="o">...</span>  <span class="c1"># send turn.text, wait until the turn ends, then report what you observed</span>
-<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>        <span class="k">return</span> <span class="n">TurnResult</span><span class="p">(</span>
-<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>            <span class="n">reply</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span>
-<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a>            <span class="n">memory_calls</span><span class="o">=</span><span class="p">[</span><span class="n">MemoryCall</span><span class="p">(</span><span class="n">kind</span><span class="o">=</span><span class="s2">"write"</span><span class="p">,</span> <span class="n">tool</span><span class="o">=</span><span class="s2">"remember"</span><span class="p">,</span> <span class="n">query_or_content</span><span class="o">=</span><span class="s2">"..."</span><span class="p">)],</span>
-<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>            <span class="n">writes</span><span class="o">=</span><span class="p">[</span><span class="n">WriteEvent</span><span class="p">(</span><span class="n">item_id</span><span class="o">=</span><span class="s2">"m1"</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="s2">"..."</span><span class="p">)],</span>
-<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a>        <span class="p">)</span>
-<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a>
-<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.driver</span><span class="w"> </span><span class="kn">import</span> <span class="n">RunContext</span><span class="p">,</span> <span class="n">TransportError</span><span class="p">,</span> <span class="n">TurnResult</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.stream</span><span class="w"> </span><span class="kn">import</span> <span class="n">Turn</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">convomem_arena.replay.trace</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemoryCall</span><span class="p">,</span> <span class="n">WriteEvent</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">MyHarness</span><span class="p">:</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">name</span> <span class="o">=</span> <span class="s2">"my-assistant"</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">version</span> <span class="o">=</span> <span class="s2">"0.1"</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">base_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"http://127.0.0.1:8080"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">base_url</span> <span class="o">=</span> <span class="n">base_url</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>        <span class="bp">self</span><span class="p">,</span> <span class="n">run</span><span class="p">:</span> <span class="n">RunContext</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>  <span class="c1"># open one new thread; run.workdir is a fresh folder for this run</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">turn</span><span class="p">:</span> <span class="n">Turn</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TurnResult</span><span class="p">:</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>        <span class="o">...</span>  <span class="c1"># send turn.text, wait until the turn ends, then report what you observed</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>        <span class="k">return</span> <span class="n">TurnResult</span><span class="p">(</span>
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>            <span class="n">reply</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span>
+<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>            <span class="n">memory_calls</span><span class="o">=</span><span class="p">[</span><span class="n">MemoryCall</span><span class="p">(</span><span class="n">kind</span><span class="o">=</span><span class="s2">"write"</span><span class="p">,</span> <span class="n">tool</span><span class="o">=</span><span class="s2">"remember"</span><span class="p">,</span> <span class="n">query_or_content</span><span class="o">=</span><span class="s2">"..."</span><span class="p">)],</span>
+<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>            <span class="n">writes</span><span class="o">=</span><span class="p">[</span><span class="n">WriteEvent</span><span class="p">(</span><span class="n">item_id</span><span class="o">=</span><span class="s2">"m1"</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="s2">"..."</span><span class="p">)],</span>
+<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>        <span class="p">)</span>
+<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>
+<a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 </code></pre></div>
 <p>Run it with <code>--harness mypackage.module:MyHarness --harness-opt base_url=http://127.0.0.1:9000</code>.
 Options are passed to the constructor as strings; <code>config.json</code> records their names, never their
@@ -2019,8 +2218,8 @@ Read the write numbers as approximate; the judge metrics (#46) exist partly for 
 <code>labels_excluded_unreplayable</code> and <code>labels_unmatched_evidence</code> count over the whole stream, the
 other counts over the replayed turns. <code>error</code> and <code>skipped</code> turns count as replayed.</p>
 <h2 id="rescore">Rescore<a class="headerlink" href="#rescore" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>rescore<span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="w"> </span><span class="o">[</span>--window<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--coverage<span class="w"> </span><span class="m">0</span>.6<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>rescore<span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="w"> </span><span class="o">[</span>--window<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--coverage<span class="w"> </span><span class="m">0</span>.6<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span>
 </code></pre></div>
 <p>recomputes every metric from the files of a run, <strong>without the harness</strong>, and writes
 <code>metrics.json</code> and <code>summary.json</code> into <code>DIR</code>. <code>DIR</code> is one run directory, or a folder whose
