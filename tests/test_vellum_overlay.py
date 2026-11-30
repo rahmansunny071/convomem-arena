@@ -27,6 +27,9 @@ class FakeInstance:
     def restore(self, path: Path) -> None:
         self.events.append(("restore", path.name))
 
+    def reset_vector_index(self) -> None:
+        self.events.append(("reset_index",))
+
     def import_history(self, payload):
         self.events.append(("import",))
         return {"conversations": 0}
@@ -129,7 +132,11 @@ def test_reused_snapshot_gets_overlay(tmp_path):
     o = Overlay(config=[("memory.v3.k", "3")])
     build = run.stage_build(inst, _plan(), out, _args(tmp_path, reuse_snapshot=True), o)
     assert "reused_snapshot" in build
-    assert inst.events == [("restore", "p-s0-h0.vbundle"), ("config", "memory.v3.k", "3")]
+    assert inst.events == [
+        ("restore", "p-s0-h0.vbundle"),
+        ("reset_index",),
+        ("config", "memory.v3.k", "3"),
+    ]
 
 
 def test_cli_rejects_bad_overlay_before_running():

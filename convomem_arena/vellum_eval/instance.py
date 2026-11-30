@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -156,6 +157,36 @@ class VellumInstance:
         without memory v3 ignore the failure.
         """
         self.assistant("memory", "v3", "rebuild-index", check=False, timeout=120)
+
+    def reset_vector_index(self, idle_timeout_s: float = 900) -> None:
+        """Start the instance on an empty Qdrant index, rebuilt from the workspace's pages.
+
+        `vellum backup` bundles exclude Qdrant and `restore` keeps the live index, so a persona
+        restored over another would still have the other's vectors. The instance is stopped (which
+        stops its Qdrant), its index folder `<workspace>/data/qdrant` is removed, and on start
+        Vellum finds an empty concept-page collection with pages on disk and re-embeds them. The
+        harness then waits for the memory jobs to finish and rebuilds the v3 lanes.
+        """
+        data = (self.workspace / "data").resolve()
+        index = self.workspace / "data" / "qdrant"
+        if index.is_symlink() or (index.exists() and index.resolve().parent != data):
+            raise RuntimeError(f"{index} is not the instance's own Qdrant folder; not removing it")
+        self.vellum("sleep", self.name, timeout=300)
+        if index.exists():
+            shutil.rmtree(index)
+        self.vellum("wake", self.name, timeout=900)
+        self.wait_healthy()
+        self.restart_memory_worker()
+        self.wait_memory_idle(idle_timeout_s)
+        self.rebuild_memory_index()
+
+    def wait_memory_idle(self, timeout_s: float = 900) -> None:
+        """Wait until no memory job is running or due (re-embedding after an index reset)."""
+        deadline = time.time() + timeout_s
+        while self.pending_memory_jobs() > 0:
+            if time.time() > deadline:
+                raise TimeoutError(f"{self.name}: memory jobs still pending after {timeout_s}s")
+            time.sleep(5)
 
     def wait_healthy(self, timeout_s: float = 300) -> None:
         deadline = time.time() + timeout_s
