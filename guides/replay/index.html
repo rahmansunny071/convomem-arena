@@ -2124,12 +2124,22 @@ own: they are neither errors nor "no memory call".</p>
 </tr>
 <tr>
 <td>The turn takes longer than <code>--timeout</code> seconds</td>
-<td><code>error</code> ("timed out")</td>
-<td>never: the assistant may still be working on it</td>
+<td><code>error</code> ("timed out"), and the run stops</td>
+<td>never: the assistant may still be working on it, so sending the next turn would break the order; <code>--resume</code> continues after it</td>
+</tr>
+<tr>
+<td>The harness raises its own <code>TimeoutError</code> (for example a socket timeout)</td>
+<td><code>error</code> ("harness raised TimeoutError")</td>
+<td>no</td>
 </tr>
 <tr>
 <td>The harness raises <code>TurnError</code></td>
 <td><code>error</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>The harness returns a <code>status</code> other than <code>completed</code> or <code>suspended</code></td>
+<td><code>error</code> ("invalid status")</td>
 <td>no</td>
 </tr>
 <tr>
@@ -2139,7 +2149,11 @@ own: they are neither errors nor "no memory call".</p>
 </tr>
 </tbody>
 </table>
-<p>After an <code>error</code> turn the run goes on, unless <code>--fail-fast</code> is set.</p>
+<p>After an <code>error</code> turn the run goes on, unless <code>--fail-fast</code> is set or the turn timed out. Error
+text is scrubbed before it is recorded: <code>user:password@</code> in a URL, query-string values and
+<code>Bearer</code>/<code>Basic</code> tokens become <code>[redacted]</code>. <code>run</code> prints its summary and then exits 1 if any turn
+of that invocation was an <code>error</code> (so also after <code>--fail-fast</code> or a timeout), 0 otherwise. A run
+stopped early is not probed.</p>
 <h3 id="resume">Resume<a class="headerlink" href="#resume" title="Permanent link">&para;</a></h3>
 <p><code>--resume --run-dir DIR</code> skips the turns already in <code>traces.jsonl</code> (including <code>error</code> turns) and
 continues with the rest. It refuses a directory without a run, and a run whose harness, backend,
@@ -2365,7 +2379,7 @@ forcing calls <code>guards.require_forced_tool_choice</code> once at start (cach
 <p>Run it with <code>--harness mypackage.module:MyHarness --harness-opt base_url=http://127.0.0.1:9000</code>.
 Options are passed to the constructor as strings; <code>config.json</code> records their names, never their
 values. Report what the assistant did, without judging it: set <code>declined=True</code> on a call where the
-assistant chose not to save, return <code>status="suspended"</code> when it paused for the user, and raise
+assistant chose not to save, return <code>status="suspended"</code> when it paused for the user (<code>status</code> must be <code>completed</code> or <code>suspended</code>), and raise
 <code>TransportError(message, partial)</code> only when the turn was <strong>not delivered</strong> (with <code>partial</code>
 holding anything already observed): a retry sends the user turn again. The driver never decides what a memory call means; the metrics do.</p>
 <p><code>convomem_arena.replay.driver.ScriptedHarness</code> replays a script of results keyed by turn id; use
