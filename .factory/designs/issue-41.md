@@ -60,3 +60,5 @@ M
 - `replay()` checks `work/` with `check_fresh_workdir` before `RunDir.create`, then `rollout_workdir(path, resume)`.
 - `tests/conftest.py` (autouse) clears the telemetry flags per test so `force_telemetry_off()` never leaks.
 - No extras added to `pyproject.toml`; judge endpoints (`rescore`, `judge-check`) are not covered (follow-up filed by the coordinator).
+
+- Review follow-ups (redirects forwarding `Authorization`, direct-API backend endpoint check, tool-choice cache key, absolute HOME) are in #87; judge endpoints get the allow-list in #86.
