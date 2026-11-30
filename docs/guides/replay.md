@@ -124,7 +124,7 @@ or the turn's own content words when it states none of them (an earlier value of
 
 | Metric | Definition |
 |---|---|
-| `call_precision_*`, `call_recall_*`, `call_f1_*` | matched call turns / call turns; matched evidence turns / evidence turns; their F1 |
+| `call_precision_*`, `call_recall_*`, `call_f1_*` | matched call turns / call turns; matched evidence turns / evidence turns; their F1 (0 when either is 0, so a harness that saves nothing scores 0) |
 | `write_precision_*`, `write_recall_*`, `write_f1_*` | matched writes / writes (deletes excluded); matched facts / facts. A write matches a fact when its text holds at least `min_coverage` of the fact's terms as whole words |
 | `*_strict` | a call or write matches only on the evidence turn itself |
 | `*_w<N>` | it may land up to N turns later (default `w2`). Both are always reported side by side |
@@ -132,16 +132,20 @@ or the turn's own content words when it states none of them (an earlier value of
 | `call_declined_*`, `write_declined_*` | evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator |
 | `declined_saves` | memory calls marked `declined` |
 | `false_call_turns`, `false_call_rate` | filler turns that are call turns (a write or update that wasn't declined); rate over F |
-| `over_call_turns`, `over_call_rate` | filler turns with any memory call, searches included; rate over F |
+| `over_call_turns`, `over_call_rate` | filler turns with any memory call (`search`, `write`, `update` or `delete`, not declined; `other` tool calls don't count); rate over F |
 | `suspended_turns`, `error_turns` | turns recorded as `suspended` or `error` (a suspended turn's calls still count) |
 | `labels_excluded_unreplayable` | questions left out of the labels because their evidence was spoken by the assistant |
 | `labels_unmatched_evidence` | evidence messages that matched no turn |
 
-Matching is **one-to-one** and earliest first: a single late call inside the windows of two
-evidence turns satisfies only the first. A ratio whose denominator is 0 is `null`, never 0. The
+Matching is **one-to-one** and maximal (earliest first on ties): a single late call inside the
+windows of two evidence turns satisfies only one of them, and a write that covers two nearby facts
+goes to the one no other write can cover. A ratio whose denominator is 0 is `null`, never 0. The
 window and the coverage threshold are recorded in the output (`window`, `min_coverage`). The
 result also has a per-turn table (`turns`) that says which call or write matched each evidence
 turn, for debugging.
 
 Matching stored text to a fact uses whole words without stemming, so a memory that says "lives"
-for "live" misses; expect the write numbers to be a lower bound.
+for "live" misses, while a memory that happens to share common words with a fact can match it.
+Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
+`labels_excluded_unreplayable` and `labels_unmatched_evidence` count over the whole stream, the
+other counts over the replayed turns. `error` and `skipped` turns count as replayed.

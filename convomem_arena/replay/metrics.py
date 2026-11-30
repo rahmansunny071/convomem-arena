@@ -23,6 +23,7 @@ from convomem_arena.replay.trace import TurnRecord, WriteEvent
 from convomem_arena.text import content_words, coverage, key_terms
 
 WRITE_KINDS = {"write", "update"}
+MEMORY_KINDS = {"search", "write", "update", "delete"}
 DEFAULT_WINDOW = 2
 DEFAULT_COVERAGE = 0.6
 
@@ -32,9 +33,12 @@ def ratio(num: int, den: int) -> float | None:
 
 
 def f1(precision: float | None, recall: float | None) -> float | None:
+    """F1; 0.0 when either side is 0 (a harness that saves nothing scores 0, not `None`)."""
+    if precision == 0 or recall == 0:
+        return 0.0
     if precision is None or recall is None:
         return None
-    return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return 2 * precision * recall / (precision + recall)
 
 
 def is_call_turn(record: TurnRecord) -> bool:
@@ -48,21 +52,30 @@ def has_declined(record: TurnRecord) -> bool:
 def match_one_to_one(
     targets: list[int], candidates: list[int], window: int, fits: Callable[[int, int], bool]
 ) -> dict[int, int]:
-    """Pair each target (an index into the replay order) with the earliest unused candidate at
-    or up to `window` turns after it for which `fits(target_i, candidate_j)` holds.
+    """A maximum one-to-one matching of targets (positions in the replay order) to candidates
+    at or up to `window` turns after them for which `fits(target_i, candidate_j)` holds
+    (augmenting paths, targets and candidates tried earliest first).
     Returns {target list index: candidate list index}."""
-    used: set[int] = set()
-    pairs: dict[int, int] = {}
-    order = sorted(range(len(targets)), key=lambda i: targets[i])
-    for i in order:
-        for j in sorted(range(len(candidates)), key=lambda j: candidates[j]):
-            if j in used or not targets[i] <= candidates[j] <= targets[i] + window:
+    order_c = sorted(range(len(candidates)), key=lambda j: candidates[j])
+    options = {
+        i: [j for j in order_c if targets[i] <= candidates[j] <= targets[i] + window and fits(i, j)]
+        for i in range(len(targets))
+    }
+    owner: dict[int, int] = {}  # candidate -> target
+
+    def augment(i: int, seen: set[int]) -> bool:
+        for j in options[i]:
+            if j in seen:
                 continue
-            if fits(i, j):
-                pairs[i] = j
-                used.add(j)
-                break
-    return pairs
+            seen.add(j)
+            if j not in owner or augment(owner[j], seen):
+                owner[j] = i
+                return True
+        return False
+
+    for i in sorted(range(len(targets)), key=lambda i: targets[i]):
+        augment(i, set())
+    return {i: j for j, i in owner.items()}
 
 
 def fact_terms(turn: Turn, stream: Stream, question_id: str) -> list[str]:
@@ -163,7 +176,9 @@ def persona_metrics(
             row[facts[k][1]] = turns[write_pos[j]].id
 
     false_calls = sum(is_call_turn(recs[i]) for i in filler)
-    over_calls = sum(bool(recs[i].memory_calls) for i in filler)
+    over_calls = sum(
+        any(c.kind in MEMORY_KINDS and not c.declined for c in recs[i].memory_calls) for i in filler
+    )
     out["false_call_turns"] = false_calls
     out["false_call_rate"] = ratio(false_calls, len(filler))
     out["over_call_turns"] = over_calls

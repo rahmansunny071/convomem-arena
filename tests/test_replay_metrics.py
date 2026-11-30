@@ -105,7 +105,7 @@ def test_empty_run_gives_null_not_zero():
     m = persona_metrics(s, records_with(s, {}))["metrics"]
     assert m["call_precision_strict"] is None  # no calls
     assert m["call_recall_strict"] == 0.0  # evidence, none matched
-    assert m["call_f1_strict"] is None
+    assert m["call_f1_strict"] == 0.0  # recall 0: saving nothing scores 0, not null
     assert m["write_precision_w2"] is None
     no_evidence = make_stream(TEXTS, {})
     m = persona_metrics(no_evidence, records_with(no_evidence, {}))["metrics"]
@@ -165,7 +165,9 @@ def test_suspended_evidence_turn_still_counts_its_calls():
 def test_false_and_over_calls_on_filler():
     s = make_stream(TEXTS, EVIDENCE)
     search = MemoryCall(kind="search", tool="recall")
-    recs = records_with(s, {0: [write()], 2: [search], 3: [search, write()]})
+    other = MemoryCall(kind="other", tool="web_search")
+    declined = MemoryCall(kind="write", tool="remember", declined=True)
+    recs = records_with(s, {0: [write()], 2: [search], 3: [search, write()], 4: [other, declined]})
     m = persona_metrics(s, recs)["metrics"]
     assert m["filler_turns"] == 5
     assert m["false_call_turns"] == 2 and m["false_call_rate"] == 2 / 5
@@ -207,3 +209,25 @@ def test_match_table_says_which_call_matched():
     row = result["turns"]["p/c/1"]
     assert row["evidence"] and "call_match_strict" not in row
     assert row["call_match_w2"] == "p/c/2"
+
+
+def test_write_matching_is_maximum_not_greedy():
+    from convomem_arena.replay.metrics import match_one_to_one
+
+    # fact A at 0 and B at 1; W1 at 1 covers both, W2 at 2 covers only A
+    covers = {(0, 0): True, (1, 0): True, (0, 1): True, (1, 1): False}
+    pairs = match_one_to_one([0, 1], [1, 2], 2, lambda i, j: covers[(i, j)])
+    assert pairs == {0: 1, 1: 0}
+
+
+def test_two_facts_one_late_consolidated_write_and_one_later():
+    texts = ["My shop is Aether Pets.", "I live in Denver now.", "ok", "ok"]
+    s = make_stream(texts, {0: "q1", 1: "q2"})
+    recs = [
+        rec(s, 0),
+        rec(s, 1, write(), writes=[WriteEvent(text="Aether Pets shop; live in Denver")]),
+        rec(s, 2, write(), writes=[WriteEvent(text="shop Aether Pets")]),
+        rec(s, 3),
+    ]
+    m = persona_metrics(s, recs)["metrics"]
+    assert m["write_matched_w2"] == 2 and m["write_recall_w2"] == 1.0
