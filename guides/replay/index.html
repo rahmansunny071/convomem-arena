@@ -1158,6 +1158,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#reading-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading results
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1613,6 +1624,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#reading-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading results
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1753,6 +1775,84 @@ assistant chose not to save, return <code>status="suspended"</code> when it paus
 holding anything already observed): a retry sends the user turn again. The driver never decides what a memory call means; the metrics do.</p>
 <p><code>convomem_arena.replay.driver.ScriptedHarness</code> replays a script of results keyed by turn id; use
 it in tests.</p>
+<h2 id="reading-results">Reading results<a class="headerlink" href="#reading-results" title="Permanent link">&para;</a></h2>
+<p><code>convomem_arena.replay.metrics.persona_metrics(stream, records, window=2, min_coverage=0.6)</code>
+computes the deterministic metrics of one persona's run from the manifest's stream and the
+records in <code>traces.jsonl</code> alone. Only replayed turns count, so a smoke run is scored on the turns
+it sent (<code>turns_replayed</code> next to <code>turns_in_stream</code>).</p>
+<p>Terms: <strong>E</strong> is the replayed evidence turns, <strong>F</strong> the other replayed turns (filler). A <strong>call
+turn</strong> has at least one memory call of kind <code>write</code> or <code>update</code> that is not <code>declined</code>. A <strong>fact</strong>
+is one (evidence turn, question) pair; its terms are the answer's key terms that the turn states,
+or the turn's own content words when it states none of them (an earlier value of a changing fact).</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>call_precision_*</code>, <code>call_recall_*</code>, <code>call_f1_*</code></td>
+<td>matched call turns / call turns; matched evidence turns / evidence turns; their F1 (0 when either is 0, so a harness that saves nothing scores 0)</td>
+</tr>
+<tr>
+<td><code>write_precision_*</code>, <code>write_recall_*</code>, <code>write_f1_*</code></td>
+<td>matched writes / writes (deletes excluded); matched facts / facts. A write matches a fact when its text holds at least <code>min_coverage</code> of the fact's terms as whole words</td>
+</tr>
+<tr>
+<td><code>*_strict</code></td>
+<td>a call or write matches only on the evidence turn itself</td>
+</tr>
+<tr>
+<td><code>*_w&lt;N&gt;</code></td>
+<td>it may land up to N turns later (default <code>w2</code>). Both are always reported side by side</td>
+</tr>
+<tr>
+<td><code>call_matched_*</code>, <code>write_matched_*</code></td>
+<td>the numerators, for pooling across personas</td>
+</tr>
+<tr>
+<td><code>call_declined_*</code>, <code>write_declined_*</code></td>
+<td>evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator</td>
+</tr>
+<tr>
+<td><code>declined_saves</code></td>
+<td>memory calls marked <code>declined</code></td>
+</tr>
+<tr>
+<td><code>false_call_turns</code>, <code>false_call_rate</code></td>
+<td>filler turns that are call turns (a write or update that wasn't declined); rate over F</td>
+</tr>
+<tr>
+<td><code>over_call_turns</code>, <code>over_call_rate</code></td>
+<td>filler turns with any memory call (<code>search</code>, <code>write</code>, <code>update</code> or <code>delete</code>, not declined; <code>other</code> tool calls don't count); rate over F</td>
+</tr>
+<tr>
+<td><code>suspended_turns</code>, <code>error_turns</code></td>
+<td>turns recorded as <code>suspended</code> or <code>error</code> (a suspended turn's calls still count)</td>
+</tr>
+<tr>
+<td><code>labels_excluded_unreplayable</code></td>
+<td>questions left out of the labels because their evidence was spoken by the assistant</td>
+</tr>
+<tr>
+<td><code>labels_unmatched_evidence</code></td>
+<td>evidence messages that matched no turn</td>
+</tr>
+</tbody>
+</table>
+<p>Matching is <strong>one-to-one</strong> and maximal (earliest first on ties): a single late call inside the
+windows of two evidence turns satisfies only one of them, and a write that covers two nearby facts
+goes to the one no other write can cover. A ratio whose denominator is 0 is <code>null</code>, never 0. The
+window and the coverage threshold are recorded in the output (<code>window</code>, <code>min_coverage</code>). The
+result also has a per-turn table (<code>turns</code>) that says which call or write matched each evidence
+turn, for debugging.</p>
+<p>Matching stored text to a fact uses whole words without stemming, so a memory that says "lives"
+for "live" misses, while a memory that happens to share common words with a fact can match it.
+Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
+<code>labels_excluded_unreplayable</code> and <code>labels_unmatched_evidence</code> count over the whole stream, the
+other counts over the replayed turns. <code>error</code> and <code>skipped</code> turns count as replayed.</p>
 
 
 
