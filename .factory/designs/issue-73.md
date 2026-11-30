@@ -23,3 +23,11 @@ None.
 
 ## Outcome
 Built as planned. The duplicate-persona item is #97. Test count 403.
+
+## Outcome
+Merged via PR #96. Review (Opus): one blocker, fixed. The coverage test passed only because the two
+runs used different windows; it now keeps window 2 fixed and asserts `write_recall_w2` drops from
+`min_coverage=0.5` to `1.0` (the fixture's facts have two terms, so 0.5 rather than 0.6), and fails
+if coverage is ignored. Main-path check: run dirs and a two-persona folder written by main rescore
+twice through the API and CLI with byte-identical output. Two guard-error improvements filed as
+#98; duplicate personas are #97.
