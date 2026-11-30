@@ -90,7 +90,9 @@ model provider you configured; the harness adds no model calls of its own.
 - **Each turn.** `vellum message` on that key, then the finished turn's MLflow trace (the reply is
   on its root span). Memory calls come from its tool spans (`remember` is a write, `recall` a
   search, any other tool `other`); injections are the concept pages memory v3 chose for the turn
-  (`memory.v3.retrieve` span: page slugs, characters, a hash of their text); a turn with an
+  (`memory.v3.retrieve` span: page slugs, each once, characters, a hash of their text; the
+  capability pages it also chooses, such as skills and CLI docs, are not memory and are only
+  counted, in `notes.non_memory_pages_chosen`); a turn with an
   `ask_question` call is `suspended`.
 - **Settling.** After the trace, the harness waits until no memory job is running or due (a job
   deferred to later doesn't count) and the buffer has stopped growing between two polls, for at most `--settle-s` seconds (default 60).

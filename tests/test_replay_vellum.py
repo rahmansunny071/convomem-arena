@@ -155,7 +155,7 @@ def test_calls_writes_and_injections_are_mapped(stream, tmp_path):
         [
             {
                 "spans": [
-                    retrieve_span("people/me"),
+                    retrieve_span("skills/visualize", "people/me", "people/me"),
                     tool_span("recall", query="shop"),
                     tool_span("remember", content="Shop is Aether Pets"),
                     tool_span("web_search", q="x"),
@@ -181,6 +181,7 @@ def test_calls_writes_and_injections_are_mapped(stream, tmp_path):
     assert first.writes[0].text == "Shop is Aether Pets"
     assert first.injections[0].item_ids == ["people/me"]
     assert first.injections[0].chars == len("Owns a pet shop.")
+    assert first.notes["non_memory_pages_chosen"] == 1
     assert first.notes["settle_timed_out"] is False and first.notes["trace_id"]
     assert first.reply == "ok"
     assert len(inst.keys) == 1  # one conversation for the whole run
@@ -309,3 +310,11 @@ def test_pending_memory_jobs_ignores_deferred_jobs(tmp_path, monkeypatch):
         con.execute("INSERT INTO memory_jobs VALUES ('extract', 'pending', ?)", (now - 1000,))
         con.execute("INSERT INTO memory_jobs VALUES ('embed', 'running', ?)", (now + 9999,))
     assert inst.pending_memory_jobs() == 2
+
+
+def test_only_capability_pages_chosen_is_no_injection(stream, tmp_path):
+    inst = FakeInstance([{"spans": [retrieve_span("skills/visualize", "cli-commands/oauth")]}])
+    run(harness_for(inst), stream, tmp_path / "r")
+    first = records(tmp_path / "r")[0]
+    assert first.injections == []
+    assert first.notes["non_memory_pages_chosen"] == 2

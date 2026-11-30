@@ -12,7 +12,8 @@ diffs the instance's memory against the state before the turn:
 - writes: new buffer entries and new or changed concept pages, attributed to the turn in which
   they first appear (so a write that lands after the turn's own trace counts for that turn, and one
   that lands later counts for a later turn, which windowed metrics match);
-- injections: the concept pages memory v3 chose for the turn (`memory.v3.retrieve` span);
+- injections: the concept pages memory v3 chose for the turn (`memory.v3.retrieve` span), each
+  once; the capability pages it also chooses (skills, CLI docs) are not memory and only counted;
 - suspended: the trace has an `ask_question` tool call (Vellum asked the user something).
 
 All Vellum access goes through `vellum_eval.instance.VellumInstance`.
@@ -197,8 +198,11 @@ class VellumHarness:
         after = self._state()
         writes = after.writes_since(self.state)
         self.state = after
-        slugs = chosen_pages(trace)
-        injected = "\n".join(after.pages.get(s, "") for s in slugs)
+        # v3 also chooses capability pages (skills/, cli-commands/), which are not memory, and
+        # may choose one page for several sections: keep each concept page once.
+        chosen = chosen_pages(trace)
+        slugs = list(dict.fromkeys(s for s in chosen if s in after.pages))
+        injected = "\n".join(after.pages[s] for s in slugs)
         suspended = asked_the_user(trace)
         return TurnResult(
             reply=reply_text(trace),
@@ -213,6 +217,7 @@ class VellumHarness:
                 "trace_id": trace.get("trace_id"),
                 "settle_timed_out": capped,
                 "settle_s": round(waited, 1),
+                "non_memory_pages_chosen": len(set(chosen) - set(slugs)),
             },
         )
 
