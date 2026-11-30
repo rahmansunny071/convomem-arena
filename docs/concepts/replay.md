@@ -76,3 +76,33 @@ python -m convomem_arena.replay stream --persona Financial_Advisor --split dev \
 
 prints counts (turns, evidence turns, questions, unreplayable and unmatched evidence, the stream
 hash) as JSON, never conversation text.
+
+## The run directory
+
+A replay writes everything it observes into one run directory, `<out>/<run_id>/`, so every metric
+can be recomputed later without the assistant (`convomem_arena.replay.trace.RunDir`):
+
+| File | Content |
+|---|---|
+| `config.json` | `RunConfig`: schema version, harness and backend (name, version), write policy, retrieval mode, the model endpoint's host only (never a key; at most the *name* of the environment variable that holds one), the stream parameters, `stream_hash`, `dataset_revision`, the convomem-arena version, whether it was a smoke run |
+| `manifest.jsonl` | the stream: a `stream` line (parameters, hash, unreplayable and unmatched evidence), one `turn` line per turn (id, position, evidence labels, text) and one `question` line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed |
+| `traces.jsonl` | one `TurnRecord` per line, appended and flushed to disk after every turn |
+
+A `TurnRecord` holds:
+
+| Field | Meaning |
+|---|---|
+| `turn_id`, `position` | the turn, from the stream |
+| `user_text_ref` | conversation id, message index and sha256 of the user text (the text is in the manifest) |
+| `reply` | the assistant's reply |
+| `status` | `completed`, `suspended` (the assistant paused to ask the user something), `error` or `skipped` |
+| `suspended_reason` | why it paused, for a suspended turn |
+| `memory_calls` | each memory or tool call: `kind` (`search`, `write`, `update`, `delete`, `other`), `tool`, what was searched or written, result ids, `declined` (the assistant chose not to save), `error` |
+| `writes` | what the store actually received (`op`, `item_id`, `text`) |
+| `injections` | memory placed in the model's context: item ids, size in characters, a hash of the text |
+| `started_at`, `duration_s`, `error` | timing, and the error of an `error` turn |
+
+Reading rules: an unterminated last line of `traces.jsonl` (a crash in the middle of a write) is
+skipped, and cut before the next append; any other malformed line is an error, and so is a turn id
+that appears twice. Fields a later version adds are ignored, but an unknown `schema_version` is an
+error.

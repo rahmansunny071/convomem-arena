@@ -24,6 +24,7 @@ convomem-arena/
 │   ├── text.py                 # shared word / key-term helpers for the checkers
 │   ├── replay/                 # replay a persona's user turns through an assistant (concepts/replay.md)
 │   │   ├── stream.py           # persona → ordered user turns with stable ids and evidence labels
+│   │   ├── trace.py            # TurnRecord, RunConfig, run directory (config, manifest, traces.jsonl)
 │   │   └── cli.py              # `python -m convomem_arena.replay`
 │   └── servers/
 │       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module

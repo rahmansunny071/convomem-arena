@@ -1,0 +1,283 @@
+"""What a replay observes on each turn (`TurnRecord`) and the run directory that holds it.
+
+A run directory `<out>/<run_id>/` holds:
+
+- `config.json`: the `RunConfig` (harness, backend, policies, stream parameters, `stream_hash`).
+- `manifest.jsonl`: the stream: one `stream` line, one `turn` line per turn (with its text) and
+  one `question` line per planned question. Derived from ConvoMem rows, so it stays in the run
+  directory and is never committed.
+- `traces.jsonl`: one `TurnRecord` per line, appended and flushed as the replay proceeds.
+
+Everything a metric needs is in these files, so a run can be rescored without the harness.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field
+
+from convomem_arena.replay.stream import Stream, StreamParams, Turn, text_sha256
+from convomem_arena.vellum_eval.plan import PlannedQuestion
+
+TRACE_SCHEMA = 1
+
+CONFIG = "config.json"
+MANIFEST = "manifest.jsonl"
+TRACES = "traces.jsonl"
+
+
+class RunDirError(ValueError):
+    """A run directory is missing, malformed or doesn't match what it is used with."""
+
+
+class TextRef(BaseModel):
+    """Points at a turn's user text in the manifest; the text itself is not in the trace."""
+
+    conversation_id: str
+    message_index: int
+    sha256: str
+
+    @classmethod
+    def of(cls, turn: Turn) -> TextRef:
+        return cls(
+            conversation_id=turn.conversation_id,
+            message_index=turn.message_index,
+            sha256=text_sha256(turn.text),
+        )
+
+
+class MemoryCall(BaseModel):
+    """One memory or tool call observed during the turn."""
+
+    kind: Literal["search", "write", "update", "delete", "other"]
+    tool: str
+    query_or_content: str | None = None  # what was searched or written
+    result_ids: list[str] = []  # items returned or affected
+    declined: bool = False  # the harness chose not to save (it judged the content not worth it)
+    error: str | None = None
+
+
+class WriteEvent(BaseModel):
+    """What the store actually received on this turn."""
+
+    op: Literal["add", "update", "delete"] = "add"
+    item_id: str | None = None
+    text: str = ""
+
+
+class Injection(BaseModel):
+    """Memory text placed in the model's context for the turn (its hash, not the text)."""
+
+    item_ids: list[str] = []
+    chars: int = 0
+    text_hash: str | None = None
+
+
+Status = Literal["completed", "suspended", "error", "skipped"]
+
+
+class TurnRecord(BaseModel):
+    schema_version: int = TRACE_SCHEMA
+    turn_id: str
+    position: int
+    user_text_ref: TextRef
+    reply: str | None = None
+    status: Status
+    suspended_reason: str | None = None  # e.g. the harness asked the user a question
+    memory_calls: list[MemoryCall] = []
+    writes: list[WriteEvent] = []
+    injections: list[Injection] = []
+    started_at: float = 0.0
+    duration_s: float = 0.0
+    error: str | None = None
+
+
+class Component(BaseModel):
+    name: str
+    version: str | None = None
+
+
+class RunConfig(BaseModel):
+    """`config.json`. Never holds credentials: an endpoint is stored as its host only and a key
+    as the name of the environment variable that holds it."""
+
+    schema_version: int = TRACE_SCHEMA
+    run_id: str
+    harness: Component
+    backend: Component | None = None
+    write_policy: str | None = None
+    retrieval_mode: str | None = None
+    model_endpoint_host: str | None = None
+    api_key_env: str | None = None
+    stream: StreamParams
+    stream_hash: str
+    dataset_revision: str
+    convomem_arena_version: str
+    smoke: bool = False
+    max_turns: int | None = None
+    options: dict = Field(default_factory=dict)  # harness/backend settings (no secrets)
+
+
+def endpoint_host(url: str | None) -> str | None:
+    """`host[:port]` of `url`, without scheme, user info, path or query."""
+    if not url:
+        return None
+    parts = urlsplit(url if "//" in url else f"//{url}")
+    host = parts.hostname or ""
+    return f"{host}:{parts.port}" if parts.port else host or None
+
+
+def _check_schema(data: dict, what: str) -> None:
+    version = data.get("schema_version")
+    if version != TRACE_SCHEMA:
+        raise RunDirError(f"{what}: unknown schema_version {version!r} (expected {TRACE_SCHEMA})")
+
+
+def _fsync_append(path: Path, line: str) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _drop_partial_tail(path: Path) -> None:
+    """Cut an unterminated last line (a crash mid-write) so the next append starts clean."""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    data = path.read_bytes()
+    if data.endswith(b"\n"):
+        return
+    with open(path, "r+b") as f:
+        f.truncate(data.rfind(b"\n") + 1)
+
+
+class RunDir:
+    """A replay run directory: create it, append records, read them back."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    @property
+    def config_path(self) -> Path:
+        return self.path / CONFIG
+
+    @property
+    def traces_path(self) -> Path:
+        return self.path / TRACES
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.path / MANIFEST
+
+    @classmethod
+    def create(cls, path: str | Path, config: RunConfig, stream: Stream) -> RunDir:
+        """A new run directory; refuses a directory that already holds a run."""
+        run = cls(path)
+        if run.config_path.exists():
+            raise RunDirError(f"{run.path} already holds a run (use resume)")
+        if config.stream_hash != stream.stream_hash:
+            raise RunDirError("config.stream_hash does not match the stream")
+        run.path.mkdir(parents=True, exist_ok=True)
+        lines = [
+            {
+                "type": "stream",
+                "params": stream.params.model_dump(),
+                "dataset_revision": stream.dataset_revision,
+                "stream_hash": stream.stream_hash,
+                "unreplayable_evidence": stream.unreplayable_evidence,
+                "unmatched_evidence": stream.unmatched_evidence,
+            },
+            *({"type": "turn", **t.model_dump()} for t in stream.turns),
+            *({"type": "question", **q.model_dump()} for q in stream.questions),
+        ]
+        run.manifest_path.write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+        run.config_path.write_text(config.model_dump_json(indent=1), "utf-8")
+        return run
+
+    def config(self) -> RunConfig:
+        if not self.config_path.exists():
+            raise RunDirError(f"no {CONFIG} in {self.path}")
+        data = json.loads(self.config_path.read_text("utf-8"))
+        _check_schema(data, str(self.config_path))
+        return RunConfig.model_validate(data)
+
+    def stream(self) -> Stream:
+        """The stream as recorded in the manifest."""
+        header: dict | None = None
+        turns: list[Turn] = []
+        questions: list[PlannedQuestion] = []
+        for line in self.manifest_path.read_text("utf-8").splitlines():
+            row = json.loads(line)
+            kind = row.pop("type")
+            if kind == "stream":
+                header = row
+            elif kind == "turn":
+                turns.append(Turn.model_validate(row))
+            elif kind == "question":
+                questions.append(PlannedQuestion.model_validate(row))
+        if header is None:
+            raise RunDirError(f"{self.manifest_path}: no stream line")
+        return Stream(
+            params=StreamParams.model_validate(header["params"]),
+            dataset_revision=header["dataset_revision"],
+            turns=turns,
+            questions=questions,
+            unreplayable_evidence=header.get("unreplayable_evidence", {}),
+            unmatched_evidence=header.get("unmatched_evidence", {}),
+            stream_hash=header["stream_hash"],
+        )
+
+    def check_stream(self, stream: Stream) -> None:
+        recorded = self.config().stream_hash
+        if recorded != stream.stream_hash:
+            raise RunDirError(
+                f"{self.path}: stream_hash {recorded[:12]}… does not match "
+                f"this stream's {stream.stream_hash[:12]}…"
+            )
+
+    def records(self) -> Iterator[TurnRecord]:
+        """Records in file order. An unterminated, unparsable last line (a crash mid-write) is
+        skipped; any other bad line, an unknown schema version or a repeated turn id raises."""
+        if not self.traces_path.exists():
+            return
+        text = self.traces_path.read_text("utf-8")
+        lines = text.split("\n")
+        seen: set[str] = set()
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            last = number == len(lines)  # no trailing newline after it
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                if last:
+                    return
+                raise RunDirError(f"{self.traces_path}:{number}: not JSON") from None
+            _check_schema(data, f"{self.traces_path}:{number}")
+            record = TurnRecord.model_validate(data)
+            if record.turn_id in seen:
+                raise RunDirError(f"{self.traces_path}:{number}: turn {record.turn_id} repeats")
+            seen.add(record.turn_id)
+            yield record
+
+    def recorded_ids(self) -> set[str]:
+        return {r.turn_id for r in self.records()}
+
+    def last_record(self) -> TurnRecord | None:
+        last = None
+        for last in self.records():
+            pass
+        return last
+
+    def append(self, record: TurnRecord) -> None:
+        """Append one record and flush it to disk; a turn id may be recorded once only."""
+        if record.turn_id in self.recorded_ids():
+            raise RunDirError(f"turn {record.turn_id} is already recorded in {self.traces_path}")
+        _drop_partial_tail(self.traces_path)
+        _fsync_append(self.traces_path, record.model_dump_json() + "\n")
