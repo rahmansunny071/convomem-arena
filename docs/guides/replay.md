@@ -19,7 +19,9 @@ python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
 ```
 
 - Turns are sent **strictly in order**, each only after the previous one ended, into **one
-  continuous thread**: the harness is started once per run and never opens a new thread mid-persona.
+  continuous thread**: the harness is started once per call and never opens a new thread
+  mid-persona. (A timed-out turn is the exception: the next turn is sent although the assistant
+  may still be busy, so a harness should wait until its assistant is idle before returning.)
 - A new run goes to `--out/<timestamp>-<persona>/` (default `outputs/replay/`, which git ignores;
   a folder outside the checkout is better for real runs) or exactly to `--run-dir`. A directory that
   already holds a run is refused unless you resume it.
@@ -48,7 +50,7 @@ own: they are neither errors nor "no memory call".
 | What happens | Recorded as | Retried? |
 |---|---|---|
 | The harness raises `TransportError` (could not reach the assistant) | `error` after the last retry | up to `--retries` times, with a growing pause |
-| A `TransportError` whose partial result already wrote memory | `error` ("not retried: it wrote memory") | never: a retry could store the fact twice |
+| A `TransportError` whose partial result already wrote memory (a write event, or a write, update or delete call) | `error` ("not retried: it wrote memory") | never: a retry could store the fact twice |
 | The turn takes longer than `--timeout` seconds | `error` ("timed out") | never: the assistant may still be working on it |
 | The harness raises `TurnError` | `error` | no |
 | Any other exception | nothing; the run stops | resume it |
@@ -57,9 +59,13 @@ After an `error` turn the run goes on, unless `--fail-fast` is set.
 
 ### Resume
 
-`--resume --run-dir DIR` skips the turns already in `traces.jsonl` and continues with the rest. It
-refuses when the harness, backend, policies, stream parameters, `stream_hash`, `smoke` or
-`max_turns` differ from the recorded run, so a resumed run is always one consistent run.
+`--resume --run-dir DIR` skips the turns already in `traces.jsonl` (including `error` turns) and
+continues with the rest. It refuses a directory without a run, and a run whose harness, backend,
+policies, stream parameters, `stream_hash`, `smoke` or `max_turns` differ, so the records always
+come from one configuration. The harness's `start()` gets `run.resumed = True` and the same
+`run.run_id`: a harness should reattach to the thread it opened for that run (for example by
+keeping the thread id under `run.workdir`). One that can't opens a new thread, and the turns after
+the resume then see no earlier context.
 
 ## Write a harness
 
@@ -98,8 +104,8 @@ Run it with `--harness mypackage.module:MyHarness --harness-opt base_url=http://
 Options are passed to the constructor as strings; `config.json` records their names, never their
 values. Report what the assistant did, without judging it: set `declined=True` on a call where the
 assistant chose not to save, return `status="suspended"` when it paused for the user, and raise
-`TransportError(message, partial)` for a connection failure (with `partial` holding anything
-already observed). The driver never decides what a memory call means; the metrics do.
+`TransportError(message, partial)` only when the turn was **not delivered** (with `partial`
+holding anything already observed): a retry sends the user turn again. The driver never decides what a memory call means; the metrics do.
 
 `convomem_arena.replay.driver.ScriptedHarness` replays a script of results keyed by turn id; use
 it in tests.

@@ -149,9 +149,23 @@ def test_resume_continues_after_a_crash(stream, tmp_path):
     harness = ScriptedHarness()
     summary = run(harness, stream, tmp_path / "r", resume=True)
     assert harness.seen == [t.id for t in stream.turns[2:]]
+    assert harness.resumed and harness.threads == ["thread-r1"]  # same run id to reattach to
     assert summary.already_recorded == 2
     ids = [r.turn_id for r in RunDir(tmp_path / "r").records()]
     assert ids == [t.id for t in stream.turns]
+
+
+def test_a_call_that_wrote_without_a_write_event_is_not_retried(stream, tmp_path):
+    first = stream.turns[0].id
+    partial = TurnResult(memory_calls=[MemoryCall(kind="write", tool="remember")])
+    harness = ScriptedHarness({first: TransportError("reset", partial)})
+    run(harness, stream, tmp_path / "r", retries=3)
+    assert harness.seen.count(first) == 1
+
+
+def test_resume_without_a_run_is_refused(stream, tmp_path):
+    with pytest.raises(RunDirError, match="no run"):
+        run(ScriptedHarness(), stream, tmp_path / "missing", resume=True)
 
 
 def test_a_new_run_refuses_an_existing_directory(stream, tmp_path):
@@ -164,6 +178,9 @@ def test_resume_refuses_a_different_config_or_stream(stream, tmp_path):
     run(ScriptedHarness(), stream, tmp_path / "r", config_for(stream, max_turns=2))
     with pytest.raises(RunDirError, match="max_turns"):
         run(ScriptedHarness(), stream, tmp_path / "r", config_for(stream), resume=True)
+    same_params = config_for(stream, max_turns=2).model_copy(update={"stream_hash": "0" * 64})
+    with pytest.raises(RunDirError, match="stream_hash"):
+        run(ScriptedHarness(), stream, tmp_path / "r", same_params, resume=True)
     other = load_stream(FakeSource(), PERSONA, history_size=7, seed=4)
     config = config_for(other, max_turns=2).model_copy(update={"stream_hash": stream.stream_hash})
     with pytest.raises(RunDirError, match="stream"):

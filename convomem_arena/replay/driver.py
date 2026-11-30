@@ -60,13 +60,17 @@ class RunContext:
     workdir: Path  # fresh, per run
     stream: Stream
     config: RunConfig
+    # True when this call continues an existing run: `start()` should reattach to the thread
+    # it opened for `run_id` (keep what it needs under `workdir`) instead of opening a new one.
+    resumed: bool = False
+    already_recorded: int = 0
 
 
 class Harness(Protocol):
     name: str
     version: str | None
 
-    async def start(self, run: RunContext) -> None: ...  # fresh thread, fresh workdir
+    async def start(self, run: RunContext) -> None: ...  # new thread, or reattach if resumed
 
     async def send(self, turn: Turn) -> TurnResult: ...  # one user turn, until it ends
 
@@ -165,7 +169,15 @@ async def _send_one(
                 duration_s=time.monotonic() - clock,
             )
         except TransportError as err:
-            wrote = bool(err.partial and err.partial.writes)
+            wrote = bool(
+                err.partial
+                and (
+                    err.partial.writes
+                    or any(
+                        c.kind in {"write", "update", "delete"} for c in err.partial.memory_calls
+                    )
+                )
+            )
             if wrote or attempt >= retries:
                 message = f"{err} (not retried: it wrote memory)" if wrote else str(err)
                 return _record(
@@ -217,7 +229,9 @@ async def replay(
     `traces.jsonl` are skipped, but only when the config and the stream match the recorded run.
     """
     path = Path(run_dir)
-    if resume and (path / "config.json").exists():
+    if resume:
+        if not (path / "config.json").exists():
+            raise RunDirError(f"cannot resume: no run in {path}")
         run = RunDir(path)
         _check_resumable(run.config(), config)
         run.check_stream(stream)
@@ -227,10 +241,12 @@ async def replay(
     summary = ReplaySummary(run_dir=path)
     workdir = path / "work"
     workdir.mkdir(exist_ok=True)
-    context = RunContext(config.run_id, path, workdir, stream, config)
+    context = RunContext(
+        config.run_id, path, workdir, stream, config, resumed=resume, already_recorded=len(done)
+    )
 
-    await harness.start(context)
     try:
+        await harness.start(context)
         for turn in select_turns(stream, config.max_turns, config.smoke):
             if turn.id in done:
                 summary.already_recorded += 1
@@ -271,9 +287,11 @@ class ScriptedHarness:
         self.threads: list[str] = []
         self.seen: list[str] = []
         self.closed = False
+        self.resumed = False
 
     async def start(self, run: RunContext) -> None:
         self.threads.append(f"thread-{run.run_id}")
+        self.resumed = run.resumed
 
     async def send(self, turn: Turn) -> TurnResult:
         self.seen.append(turn.id)
