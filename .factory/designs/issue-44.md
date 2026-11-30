@@ -39,3 +39,9 @@ Replay scores what a harness writes, not what it retrieves: a backend that write
 
 ## Size estimate
 M
+
+## Outcome (PR #81)
+
+- End-of-run probes (`replay/probes.py`) search the backend for every labelled question and write `probes.jsonl` and `snapshot.json`; any harness with `memory_backend()` opts in, and `--probes` without one is rejected before a run directory is created.
+- `replay/retrieval_metrics.py` adds `injection_recall`, `probe_recall_facts`, `probe_recall_<category>` and `injection_size_*`, derived offline at rescore. Rubric categories and abstention are counted, never in recall.
+- Review follow-ups (probe write failures, pooled per-category recall, an e2e injection-recall check) are in #82.
