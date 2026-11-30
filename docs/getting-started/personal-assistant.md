@@ -100,5 +100,14 @@ python -m convomem_arena.vellum_eval.probe outputs/vellum-eval/<run-id> [<run-di
 
 For every `user_facts` and `changing_facts` question it records `in_buffer` (the answer is in `memory/buffer.md` or `memory/archive/*.md`, which keeps every captured entry after consolidation drains the buffer) and `in_pages` (the answer is in `memory/concepts/`), with the same matcher the run uses. It writes `probe.json` in the run directory: question ids, categories, the two flags, counts (buffer entries, archive files and entries, pages), per-category `capture_rate` and `write_rate`, and overall `never_captured` and `lost_in_consolidation`. It holds no question, answer or memory text. The snapshot is the one `build.json` names (`snapshot`, or `reused_snapshot` for a reused build; a moved run finds it in the `snapshots/` folder next to it), read in place without extracting it. A run without a snapshot (`--no-snapshot`) gets `"snapshot": null` and no flags.
 
+To grade saved replies again with another judge, without rebuilding memory or asking again, write the items to grade as JSON lines (`id`, `category`, `evidence_count`, `question`, `answer`, `response`, `evidence_messages`, taken from `plan.json` and `answers.jsonl`) and run:
+
+```bash
+python -m convomem_arena.vellum_eval.grade --items items.jsonl --out verdicts.jsonl \
+    --judge-model MODEL --judge-base-url URL [--workers 2]
+```
+
+Each output line is `{"id", "right"}` in item order (`right` is null on a judge error, with `error` naming its type), with no prompt or reply text. `--prompt-hashes` prints the sha256 of each official judge prompt, for pinning a judge.
+
 !!! tip "Only want to test Vellum's model?"
     To run the ordinary benchmark with a Vellum assistant answering from a history in its prompt, see [Use a Vellum assistant as the model](../guides/vellum-as-model.md).
