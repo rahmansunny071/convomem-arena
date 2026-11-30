@@ -43,6 +43,8 @@ class PlannedQuestion(BaseModel):
     question: str
     answer: str
     evidence_messages: list[str]
+    # speaker of each evidence message when the data states it, else ""; parallel to the above
+    evidence_speakers: list[str] = []
     evidence_conversation_ids: list[str]
 
 
@@ -94,7 +96,7 @@ def build_plan(
     `max_evidence`) and one merged history of about `history_size` conversations."""
     import time
 
-    from convomem_arena.data import parse_conversation
+    from convomem_arena.data import normalize_speaker, parse_conversation
 
     source = source or HubSource()
     rng = random.Random(f"{seed}:{persona_file}")
@@ -122,6 +124,10 @@ def build_plan(
                     question=raw["question"],
                     answer=str(raw["answer"]),
                     evidence_messages=[m["text"] for m in raw.get("message_evidences") or []],
+                    evidence_speakers=[
+                        normalize_speaker(m.get("speaker") or "")
+                        for m in raw.get("message_evidences") or []
+                    ],
                     evidence_conversation_ids=[c.id for c in convs],
                 )
             )

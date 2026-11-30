@@ -95,14 +95,21 @@ def stream_hash(turns: list[Turn]) -> str:
     return text_sha256(lines)
 
 
+MIN_CONTAINMENT_WORDS = 3
+
+
 def _match(evidence: str, texts: list[str]) -> list[int]:
-    """Indexes of `texts` equal to `evidence` after `norm`; else those containing it."""
+    """Indexes of `texts` equal to `evidence` after `norm`; else, for evidence of at least
+    `MIN_CONTAINMENT_WORDS` words, those containing it on word boundaries."""
     target = norm(evidence)
     if not target:
         return []
     normed = [norm(t) for t in texts]
     exact = [i for i, t in enumerate(normed) if t == target]
-    return exact or [i for i, t in enumerate(normed) if target in t]
+    if exact or len(target.split()) < MIN_CONTAINMENT_WORDS:
+        return exact
+    padded = f" {target} "
+    return [i for i, t in enumerate(normed) if padded in f" {t} "]
 
 
 def label_turns(
@@ -125,11 +132,12 @@ def label_turns(
                     assistant.append(m.text)
         user_texts = [text for _, text in users]
         for role, evidence in enumerate(q.evidence_messages):
-            hits = _match(evidence, user_texts)
+            speaker = q.evidence_speakers[role] if role < len(q.evidence_speakers) else ""
+            hits = _match(evidence, user_texts) if speaker != "Assistant" else []
             if hits:
                 for i in hits:
                     roles.setdefault(users[i][0], {}).setdefault(q.id, role)
-            elif _match(evidence, assistant):
+            elif speaker != "User" and _match(evidence, assistant):
                 unreplayable[q.id] = unreplayable.get(q.id, 0) + 1
             else:
                 unmatched[q.id] = unmatched.get(q.id, 0) + 1
@@ -157,6 +165,16 @@ def label_turns(
     return turns, unreplayable, unmatched
 
 
+def _require_ids(
+    history: list[PlannedConversation], questions: list[PlannedQuestion], persona_file: str
+) -> None:
+    """A conversation without an `id` cannot give stable turn ids."""
+    missing = sorted({q.id for q in questions if "" in q.evidence_conversation_ids})
+    if missing or any(not p.id for p in history):
+        where = f" (questions {', '.join(missing)})" if missing else ""
+        raise ValueError(f"{persona_file}: a conversation has no id{where}; turn ids need one")
+
+
 def load_stream(
     source: Source | None,
     persona_file: str,
@@ -178,6 +196,7 @@ def load_stream(
         now_ms=0,
         source=source,
     )
+    _require_ids(plan.history, plan.questions, persona_file)
     if plan.conflicting_ids:
         raise ValueError(
             f"{persona_file}: evidence conversation ids repeat with different messages: "
