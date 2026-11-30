@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from convomem_arena.replay.backends.policies import ORACLE_POLICIES
 from convomem_arena.replay.cache import VerdictCache
 from convomem_arena.replay.metrics import (
     DEFAULT_COVERAGE,
@@ -31,7 +32,6 @@ from convomem_arena.vellum_eval.run import arena_version
 SUMMARY_SCHEMA = 1
 METRICS_FILE = "metrics.json"
 SUMMARY_FILE = "summary.json"
-ORACLE_POLICIES = {"labelled_turns"}
 
 
 @dataclass
