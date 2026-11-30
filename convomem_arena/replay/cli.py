@@ -6,7 +6,7 @@ import argparse
 import json
 
 from convomem_arena.data import HubSource, LocalSource, Source
-from convomem_arena.replay.stream import load_stream
+from convomem_arena.replay.stream import Stream, load_stream
 from convomem_arena.vellum_eval.run import parse_categories, pick_persona
 
 
@@ -32,7 +32,7 @@ def add_stream_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--seed", type=int, default=0)
 
 
-def stream_from_args(args: argparse.Namespace):
+def stream_from_args(args: argparse.Namespace) -> Stream:
     source = source_from(args.local_root)
     persona = pick_persona(source, args.persona, args.split)
     try:

@@ -19,3 +19,9 @@ Built in yolo mode (maintainer's standing OK for lane #34, 2026-11-30): plan and
 - `evidence_roles: dict[question id, index]` instead of a single `evidence_role`, because one turn
   can be evidence for several questions (shared conversations).
 - `dataset_revision` is the source's `revision` (Hub) or `"local"`.
+
+## Implementation notes
+- Review: one blocker (a docstring pointed at a guide page that doesn't exist yet), fixed.
+- Follow-up improvements filed in one issue: containment fallback can over-match short evidence,
+  use `message_evidences[].speaker` when present, explicit error for conversations without an id,
+  a HubSource revision test.

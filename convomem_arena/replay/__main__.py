@@ -1,4 +1,4 @@
-"""`python -m convomem_arena.replay <command>`: see `docs/guides/replay.md`."""
+"""`python -m convomem_arena.replay <command>`: see `docs/concepts/replay.md`."""
 
 from convomem_arena.replay.cli import main
 
