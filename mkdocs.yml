@@ -84,6 +84,7 @@ nav:
           - How a task is built: concepts/tasks.md
           - Memory modes: concepts/memory-modes.md
           - Scoring: concepts/scoring.md
+          - Replay: concepts/replay.md
       - Quality:
           - Data quality: quality/data-quality.md
           - Judge robustness: quality/judge-robustness.md
@@ -92,6 +93,7 @@ nav:
       - Running evaluations: guides/running-evaluations.md
       - Reading results: guides/reading-results.md
       - Use a Vellum assistant as the model: guides/vellum-as-model.md
+      - Replay a persona: guides/replay.md
       - Train a small model locally: guides/local-training.md
   - Reference:
       - Configuration: reference/configuration.md

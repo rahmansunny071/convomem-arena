@@ -1,0 +1,240 @@
+---
+title: "Replay a persona"
+description: "Run a replay of one ConvoMem persona through a harness, smoke-test it, resume it, and write your own harness."
+---
+
+# Replay a persona
+
+[Replay](../concepts/replay.md) sends a persona's recorded user turns, one at a time, to an
+assistant under test (a **harness**) and records what happened on every turn in a run directory.
+
+## Run a replay
+
+```bash
+python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
+    --harness <name or package.module:Class> [--harness-opt KEY=VALUE ...] \
+    [--local-root PATH] [--categories user_facts,changing_facts] [--history-size 24] \
+    [--out outputs/replay | --run-dir DIR] [--smoke] [--max-turns N] [--resume] \
+    [--timeout 600] [--retries 2] [--fail-fast]
+```
+
+- Turns are sent **strictly in order**, each only after the previous one ended, into **one
+  continuous thread**: the harness is started once per call and never opens a new thread
+  mid-persona. (A timed-out turn is the exception: the next turn is sent although the assistant
+  may still be busy, so a harness should wait until its assistant is idle before returning.)
+- A new run goes to `--out/<timestamp>-<persona>/` (default `outputs/replay/`, which git ignores;
+  a folder outside the checkout is better for real runs) or exactly to `--run-dir`. A directory that
+  already holds a run is refused unless you resume it.
+- The harness gets a fresh working directory, `<run dir>/work/`.
+- It prints a summary (turns sent, completed, suspended, errors) as JSON, never conversation text.
+
+The built-in `echo` harness replies "ok" and never calls memory. It checks the plumbing (stream,
+run directory, resume) without an assistant.
+
+### Smoke-test first
+
+Before a full live run, check one persona with `--smoke`: it sends the first `--max-turns` turns
+(default 3) plus the first evidence turn, so one memory-relevant turn is always exercised.
+`config.json` records `smoke: true` and the limit, so a smoke run is never mistaken for a full one.
+`--max-turns N` without `--smoke` sends exactly the first N turns.
+
+### Suspended turns
+
+An assistant may stop mid-turn and ask the user something ("shall I save this?"). Replay has no
+simulated user, so the turn is recorded as `suspended` with everything observed up to that point,
+and the next **recorded** user turn is sent without an answer. Suspended turns are counted on their
+own: they are neither errors nor "no memory call".
+
+### Errors and retries
+
+| What happens | Recorded as | Retried? |
+|---|---|---|
+| The harness raises `TransportError` (could not reach the assistant) | `error` after the last retry | up to `--retries` times, with a growing pause |
+| A `TransportError` whose partial result already wrote memory (a write event, or a write, update or delete call) | `error` ("not retried: it wrote memory") | never: a retry could store the fact twice |
+| The turn takes longer than `--timeout` seconds | `error` ("timed out") | never: the assistant may still be working on it |
+| The harness raises `TurnError` | `error` | no |
+| Any other exception | nothing; the run stops | resume it |
+
+After an `error` turn the run goes on, unless `--fail-fast` is set.
+
+### Resume
+
+`--resume --run-dir DIR` skips the turns already in `traces.jsonl` (including `error` turns) and
+continues with the rest. It refuses a directory without a run, and a run whose harness, backend,
+policies, stream parameters, `stream_hash`, `smoke` or `max_turns` differ, so the records always
+come from one configuration. The harness's `start()` gets `run.resumed = True` and the same
+`run.run_id`: a harness should reattach to the thread it opened for that run (for example by
+keeping the thread id under `run.workdir`). One that can't opens a new thread, and the turns after
+the resume then see no earlier context.
+
+## Replay through Vellum
+
+The `vellum` harness replays a persona into a **dedicated, freshly hatched Vellum test instance**
+(`vellum hatch --disable-platform`), never your everyday assistant: with `--baseline` it restores a
+snapshot over the instance's workspace, and every replayed turn writes to its memory.
+
+```bash
+python -m convomem_arena.replay run --persona Financial_Advisor --split dev --harness vellum \
+    --instance vellum-rsi-eval --vellum-source ~/src/vellum-assistant \
+    [--baseline ~/.vellum-rsi/eval/baseline.vbundle] [--settle-s 60] \
+    [--mlflow-url http://127.0.0.1:5055] [--mlflow-experiment vellum-rsi-eval] --smoke
+```
+
+Smoke-test one persona first (`--smoke`), then run it in full. `--instance` and `--vellum-source`
+are required. The instance needs MLflow turn tracing on, as for `vellum_eval`, and uses whatever
+model provider you configured; the harness adds no model calls of its own.
+
+- **Start.** A new run restores `--baseline` (if given) and waits until the instance is healthy.
+  All turns go to one conversation, keyed `convomem-replay:<run id>`; a resumed run uses the same
+  key and never restores over the memory built so far.
+- **Each turn.** `vellum message` on that key, then the finished turn's MLflow trace (the reply is
+  on its root span). Memory calls come from its tool spans (`remember` is a write, `recall` a
+  search, any other tool `other`); injections are the concept pages memory v3 chose for the turn
+  (`memory.v3.retrieve` span: page slugs, each once, characters, a hash of their text; the
+  capability pages it also chooses, such as skills and CLI docs, are not memory and are only
+  counted, in `notes.non_memory_pages_chosen`); a turn with an
+  `ask_question` call is `suspended`.
+- **Settling.** After the trace, the harness waits until no memory job is running or due (a job
+  deferred to later doesn't count) and the buffer has stopped growing between two polls, for at most `--settle-s` seconds (default 60).
+  A turn that hits the cap is recorded with `notes.settle_timed_out: true` and the run goes on.
+  (The buffer itself only drains when consolidation runs, so waiting for an empty buffer would hit
+  the cap on every turn.)
+- **Writes.** New buffer entries and new, changed or deleted concept pages since the previous
+  turn, attributed to the turn in which they first appear. A write that lands while a turn settles
+  counts for that turn; one that lands after the cap counts for the next, which the windowed
+  metrics match.
+- `config.json` records the instance name, the Vellum source commit, the baseline file name, the
+  settle cap and `retrospective_every: null` (no extra retrospective runs).
+
+Vellum has no explicit "declined to save" signal in its traces, so `declined_saves` stays 0 for
+this harness.
+
+## Write a harness
+
+A harness is any class with a `name`, a `version` and three async methods
+(`convomem_arena.replay.driver.Harness`):
+
+```python
+from convomem_arena.replay.driver import RunContext, TransportError, TurnResult
+from convomem_arena.replay.stream import Turn
+from convomem_arena.replay.trace import MemoryCall, WriteEvent
+
+
+class MyHarness:
+    name = "my-assistant"
+    version = "0.1"
+
+    def __init__(self, base_url: str = "http://127.0.0.1:8080") -> None:
+        self.base_url = base_url
+
+    async def start(
+        self, run: RunContext
+    ) -> None: ...  # open one new thread; run.workdir is a fresh folder for this run
+
+    async def send(self, turn: Turn) -> TurnResult:
+        ...  # send turn.text, wait until the turn ends, then report what you observed
+        return TurnResult(
+            reply="...",
+            memory_calls=[MemoryCall(kind="write", tool="remember", query_or_content="...")],
+            writes=[WriteEvent(item_id="m1", text="...")],
+        )
+
+    async def close(self) -> None: ...
+```
+
+Run it with `--harness mypackage.module:MyHarness --harness-opt base_url=http://127.0.0.1:9000`.
+Options are passed to the constructor as strings; `config.json` records their names, never their
+values. Report what the assistant did, without judging it: set `declined=True` on a call where the
+assistant chose not to save, return `status="suspended"` when it paused for the user, and raise
+`TransportError(message, partial)` only when the turn was **not delivered** (with `partial`
+holding anything already observed): a retry sends the user turn again. The driver never decides what a memory call means; the metrics do.
+
+`convomem_arena.replay.driver.ScriptedHarness` replays a script of results keyed by turn id; use
+it in tests.
+
+## Reading results
+
+`convomem_arena.replay.metrics.persona_metrics(stream, records, window=2, min_coverage=0.6)`
+computes the deterministic metrics of one persona's run from the manifest's stream and the
+records in `traces.jsonl` alone. Only replayed turns count, so a smoke run is scored on the turns
+it sent (`turns_replayed` next to `turns_in_stream`).
+
+Terms: **E** is the replayed evidence turns, **F** the other replayed turns (filler). A **call
+turn** has at least one memory call of kind `write` or `update` that is not `declined`. A **fact**
+is one (evidence turn, question) pair; its terms are the answer's key terms that the turn states,
+or the turn's own content words when it states none of them (an earlier value of a changing fact).
+
+| Metric | Definition |
+|---|---|
+| `call_precision_*`, `call_recall_*`, `call_f1_*` | matched call turns / call turns; matched evidence turns / evidence turns; their F1 (0 when either is 0, so a harness that saves nothing scores 0) |
+| `write_precision_*`, `write_recall_*`, `write_f1_*` | matched writes / writes (deletes excluded); matched facts / facts. A write matches a fact when its text holds at least `min_coverage` of the fact's terms as whole words |
+| `*_strict` | a call or write matches only on the evidence turn itself |
+| `*_w<N>` | it may land up to N turns later (default `w2`). Both are always reported side by side |
+| `call_matched_*`, `write_matched_*` | the numerators, for pooling across personas |
+| `call_declined_*`, `write_declined_*` | evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator |
+| `declined_saves` | memory calls marked `declined` |
+| `false_call_turns`, `false_call_rate` | filler turns that are call turns (a write or update that wasn't declined); rate over F |
+| `over_call_turns`, `over_call_rate` | filler turns with any memory call (`search`, `write`, `update` or `delete`, not declined; `other` tool calls don't count); rate over F |
+| `suspended_turns`, `error_turns` | turns recorded as `suspended` or `error` (a suspended turn's calls still count) |
+| `labels_excluded_unreplayable` | questions left out of the labels because their evidence was spoken by the assistant |
+| `labels_unmatched_evidence` | evidence messages that matched no turn |
+
+Matching is **one-to-one** and maximal (earliest first on ties): a single late call inside the
+windows of two evidence turns satisfies only one of them, and a write that covers two nearby facts
+goes to the one no other write can cover. A ratio whose denominator is 0 is `null`, never 0. The
+window and the coverage threshold are recorded in the output (`window`, `min_coverage`). The
+result also has a per-turn table (`turns`) that says which call or write matched each evidence
+turn, for debugging.
+
+Matching stored text to a fact uses whole words without stemming, so a memory that says "lives"
+for "live" misses, while a memory that happens to share common words with a fact can match it.
+Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
+`labels_excluded_unreplayable` and `labels_unmatched_evidence` count over the whole stream, the
+other counts over the replayed turns. `error` and `skipped` turns count as replayed.
+
+## Rescore
+
+```bash
+python -m convomem_arena.replay rescore --run-dir DIR [--window 2] [--coverage 0.6] \
+    [--judge-model NAME] [--no-judges] [--cache-dir DIR]
+```
+
+recomputes every metric from the files of a run, **without the harness**, and writes
+`metrics.json` and `summary.json` into `DIR`. `DIR` is one run directory, or a folder whose
+sub-folders are run directories (one per persona) made with the same harness, backend, write
+policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
+`stream_hash`, never changes `traces.jsonl`, and refuses to overwrite a `metrics.json` written for
+other runs. Change `--window` or `--coverage` and run it again: the traces stay as they are.
+
+With no judge metrics (none exist yet) or with `--no-judges`, rescore makes no network calls and
+the same inputs give a byte-identical `metrics.json`.
+
+`metrics.json` holds, per persona, every metric and the per-turn match table. Metrics are
+registered with `convomem_arena.replay.rescore.register_metric(name, fn, pool=..., needs_judge=...,
+provisional=..., headline=[...])`, so a new metric needs no change to rescore.
+
+### summary.json
+
+Aggregates only, never text (schema 1):
+
+| Field | Meaning |
+|---|---|
+| `harness`, `backend`, `write_policy`, `retrieval_mode` | what was run |
+| `oracle` | `true` for the `labelled_turns` write policy, which writes only on turns known to hold facts: its call scores are trivially high, so it is never ranked |
+| `smoke` | any of the runs was a smoke run |
+| `window`, `min_coverage` | the matching parameters |
+| `judge_models` | judge models used, if any |
+| `counts` | personas, replayed turns, evidence turns, suspended and error turns |
+| `macro` | per-persona mean of every ratio; personas where it is `null` are skipped and counted in `macro_skipped_personas` |
+| `pooled` | the same ratios computed over all personas together (sum of numerators over sum of denominators) |
+| `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
+| `provisional` | metrics whose judge prompt hasn't passed the robustness bar |
+| `convomem_arena_version` | the version that computed it |
+
+### Verdict cache
+
+Judge metrics (later issues) keep their verdicts in `<run-dir>/verdicts/` (or `--cache-dir`),
+keyed by the sha256 of the prompt version, the judge model, the item id and the rendered prompt
+(`convomem_arena.replay.cache.VerdictCache`). A hit is reused; an error (transport, parse,
+timeout) is never cached, so a re-run judges only what failed. Entries are written atomically, and
+a corrupt one is judged again.

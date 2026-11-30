@@ -270,6 +270,42 @@ class VellumInstance:
             ).fetchone()
         return n
 
+    def pending_memory_jobs(self) -> int:
+        """Memory jobs of any type that are running, or pending and due now. A job deferred to
+        later (`run_after` in the future, e.g. a sweep postponed for hours) doesn't count."""
+        now_ms = int(time.time() * 1000)
+        with sqlite3.connect(f"file:{self.db('assistant-memory')}?mode=ro", uri=True) as con:
+            (n,) = con.execute(
+                "SELECT COUNT(*) FROM memory_jobs WHERE status = 'running' "
+                "OR (status = 'pending' AND run_after <= ?)",
+                (now_ms,),
+            ).fetchone()
+        return n
+
+    def buffer_lines(self) -> list[str]:
+        """The memory buffer's entries (`- ` lines), in file order."""
+        buf = self.workspace / "memory/buffer.md"
+        if not buf.exists():
+            return []
+        return [
+            line[2:]
+            for line in buf.read_text(errors="replace").splitlines()
+            if line.startswith("- ")
+        ]
+
+    def source_commit(self) -> str | None:
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(self.source_dir), "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except OSError:
+            return None
+        return out.stdout.strip() or None
+
     def consolidate(self, timeout_s: float = 3600, normal_threshold: int = 100) -> dict:
         """Drain the buffer into concept pages now, then restore the normal trigger.
 
