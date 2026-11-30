@@ -28,3 +28,11 @@ be lower than before where one decline excused several misses), this file.
 
 ## Open questions
 - Should unknown turn ids fail rescore instead of being counted? Default: count only.
+
+## Outcome
+Merged via PR #93. Review (Opus): no blockers. Confirmed `excused()` is a deterministic maximum
+matching and that calls and writes are excused separately, so nothing is counted twice; a run dir
+written by main rescores on this branch through the API and CLI. Two improvements filed as #95
+(one excuse per declined call rather than per declined turn; `records_unknown_turns` in
+`summary.json`). Items 2-4 of #71 are in #94. Open question kept at its default: unknown turn ids
+are counted, not fatal.
