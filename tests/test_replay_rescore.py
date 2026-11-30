@@ -13,6 +13,7 @@ from convomem_arena.replay import cli
 from convomem_arena.replay import rescore as rescore_module
 from convomem_arena.replay.cache import VerdictCache, cache_key
 from convomem_arena.replay.driver import ScriptedHarness, TurnResult, replay
+from convomem_arena.replay.metrics import fact_terms
 from convomem_arena.replay.rescore import rescore
 from convomem_arena.replay.stream import load_stream
 from convomem_arena.replay.trace import Component, MemoryCall, RunConfig, RunDirError, WriteEvent
@@ -140,8 +141,28 @@ def test_window_and_coverage_change_results_not_traces(tmp_path):
     assert wide["macro"]["call_recall_w1"] > narrow["macro"]["call_recall_w0"]
     _, strict = rescore(tmp_path / "r", min_coverage=1.0)
     assert strict["min_coverage"] == 1.0
-    assert strict["macro"] != wide["macro"]  # a stricter match changes a result, not only a label
     assert (tmp_path / "r" / "traces.jsonl").read_bytes() == traces
+
+
+def test_coverage_changes_a_write_metric(tmp_path):
+    stream = load_stream(FakeSource(), PERSONA, history_size=5)
+
+    def partial(turn):  # stores the first of the fact's two terms
+        if not turn.is_evidence:
+            return TurnResult("ok")
+        terms = fact_terms(turn, stream, turn.evidence_for[0])
+        assert len(terms) == 2  # one term stored: coverage 0.5
+        return TurnResult(
+            "ok",
+            memory_calls=[MemoryCall(kind="write", tool="remember")],
+            writes=[WriteEvent(item_id="m", text=" ".join(terms[:-1]))],
+        )
+
+    make_run(tmp_path / "r", 5, partial)
+    _, base = rescore(tmp_path / "r", min_coverage=0.5)
+    _, strict = rescore(tmp_path / "r", min_coverage=1.0)
+    assert base["macro"]["write_recall_w2"] > 0
+    assert strict["macro"]["write_recall_w2"] < base["macro"]["write_recall_w2"]
 
 
 def test_refuses_another_runs_metrics(tmp_path):
