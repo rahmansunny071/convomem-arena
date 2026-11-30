@@ -1020,6 +1020,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/replay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Replay a persona
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/local-training/" class="md-nav__link">
         
   
@@ -1551,13 +1579,14 @@
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── replay/                 # replay a persona's user turns through an assistant (concepts/replay.md)
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   │   ├── stream.py           # persona → ordered user turns with stable ids and evidence labels
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   │   ├── trace.py            # TurnRecord, RunConfig, run directory (config, manifest, traces.jsonl)
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   │   └── cli.py              # `python -m convomem_arena.replay`
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   └── servers/
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>└── tests/
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    ├── test_convomem.py        # offline tests (no network, no model)
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    ├── test_judge_check.py     # judge checker tests with a fake generator and fake judges
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    └── test_data_check.py      # data checker tests on hand-built items
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   │   ├── driver.py           # Harness protocol, replay loop (suspended turns, retries, resume), ScriptedHarness
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   │   └── cli.py              # `python -m convomem_arena.replay`
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   └── servers/
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>└── tests/
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    ├── test_convomem.py        # offline tests (no network, no model)
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    ├── test_judge_check.py     # judge checker tests with a fake generator and fake judges
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    └── test_data_check.py      # data checker tests on hand-built items
 </code></pre></div>
 <h2 id="data-flow">Data flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>HubSource ── list_repo_tree / hf_hub_download (cached) ──▶ raw JSON
