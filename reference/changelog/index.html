@@ -245,7 +245,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="../../guides/running-evaluations/" class="md-tabs__link">
+        <a href="../../guides/worked-example/" class="md-tabs__link">
           
   
   
@@ -936,6 +936,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/worked-example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked example: your own dataset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/running-evaluations/" class="md-nav__link">
         
   
@@ -1448,6 +1476,7 @@
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
 <ul>
+<li>Unreleased (2026-11-30): Docs: a worked example, "Evaluate a small model on your own dataset" (<code>docs/guides/worked-example.md</code>): build a small ConvoMem dataset from four synthetic claude.ai chats with pensieve-traces, check it, evaluate <code>qwen3:4b</code> on it in <code>context</code> mode with <code>--env.taskset.local-root</code>, and read the answers and per-category scores, with the expected output of a real run. The README's local-dataset section links to it.</li>
 <li>Unreleased (2026-11-30): Factory: adopt amplifactory v0.18.0 (<code>copier update</code>). Every issue an agent files or refines has Background / problem, What to fix and Acceptance criteria sections: the issue form asks for them, <code>lanes.py spec-check</code> checks them, <code>queue.py</code> marks a current issue without them <code>needs spec</code>, and the factory refines such an issue before planning it (<code>CLAUDE.md</code> hard rule).</li>
 <li>Unreleased (2026-11-30): The Vellum replay harness records only concept pages as injected memory, each once (<a href="https://github.com/rahmansunny071/convomem-arena/issues/76">issue #76</a>). Memory v3 also chooses capability pages (skills, CLI docs), which were recorded as injected items with a near-zero character count; they are now only counted, in <code>notes.non_memory_pages_chosen</code>.</li>
 <li>Unreleased (2026-11-30): Replay through Vellum (<a href="https://github.com/rahmansunny071/convomem-arena/issues/61">issue #61</a>): <code>python -m convomem_arena.replay run --harness vellum --instance NAME --vellum-source DIR</code> replays a persona into one conversation on a dedicated Vellum test instance and records, per turn, the memory tool calls and injected pages from the MLflow turn trace and the buffer entries and concept pages that changed. After each turn it waits until memory jobs are idle, up to <code>--settle-s</code> (default 60), and flags turns that hit the cap (<code>notes.settle_timed_out</code>). <code>TurnRecord</code> and <code>TurnResult</code> gain <code>notes</code>; <code>VellumInstance</code> gains <code>pending_memory_jobs</code>, <code>buffer_lines</code> and <code>source_commit</code> (<code>vellum_eval</code> is unchanged).</li>
