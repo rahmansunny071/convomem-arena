@@ -11,10 +11,10 @@ NEW package `convomem_arena/replay/judging/`:
   - `run_judge(endpoint, judge, item, cache, chat_fn=chat)`: `cache.judge(cache_key(prompt_version, endpoint.model, item_id, prompt), lambda: judge_once(...))`. A record with `error` is not cached (VerdictCache rule).
 - `robustness.py`: `RobustCase` (pydantic: `id`, `item`, `expected` (the schema's key value), `paraphrases: list[item]`, `changes: list[{item, expected}]`). `load_cases(path)` rejects a prompt's file with no paraphrase variants or no change variants, with a clear message. `check_prompt(endpoint, judge, cases, repeats, chat_fn) -> PromptReport` calls `judge_once` directly (repeats bypass the cache, so stability is real) and reduces each group's keys with `majority` (called on keys, not bools; a comment says why; hint unchanged).
   - `agreement`: baseline majority key equals `expected`. `paraphrase_invariance`: paraphrase majority equals baseline majority. `change_sensitivity`: change majority equals that variant's own `expected`. `stability`: share of groups whose repeats all gave one key; an error repeat counts against it. A `None` majority (tie, all errors) is left out of the invariance and sensitivity denominators, as judge_check does; an empty denominator is `None` and fails the bar.
-  - `write_provisional(path, reports, judge_model, bar)`: written on every run, atomically (temp file, rename), replacing any earlier file: `{schema: 1, judge_model, bar, prompts: [{prompt_id, prompt_version, rates}]}` with failing prompts only, `[]` when all pass. `report.json` (same directory) holds the four rates and pass/fail for every prompt and is also printed.
+  - `write_provisional(path, reports, judge_model, bar)`: written on every run, atomically (temp file, rename), replacing any earlier file: `{schema_version: 1, judge_model, bar, prompts: [{prompt_id, prompt_version, rates}]}` with failing prompts only, `[]` when all pass. `report.json` (same directory) holds the four rates and pass/fail for every prompt and is also printed.
 - `judge_check/run.py`: `_majority` renamed `majority`. Nothing else.
 - `replay/cli.py`: `judge-check --judge-model NAME [--repeats 3] [--bar 0.9] [--cases FILE] [--out DIR] [--judge-base-url] [--judge-api-key-var]`. `--out` defaults to `outputs/replay-judge-check` (gitignored; raw replies never reach a tracked folder). `--cases` overrides the registered judge's `cases` path. No registered judge: clear exit message.
-- `replay/rescore.py`: `RegisteredMetric.judge_prompts: list[str]` added after `headline`; non-empty implies `needs_judge`. `rescore(..., provisional_file=None)` and `--provisional-file` (default `<run-dir>/provisional.json` when present). `provisional.json` is loaded with a pydantic model (a bad `schema` fails clearly). A metric is provisional when its static flag is set or a `judge_prompts` entry appears in the file for `ctx.judge_model`; a file for another judge model marks nothing. Matching is on `prompt_id` only (conservative, mvp). The guide says `judge-check` writes under `--out`, and the file reaches rescore by `--provisional-file` or by copying it into the run directory.
+- `replay/rescore.py`: `RegisteredMetric.judge_prompts: list[str]` added after `headline`; non-empty implies `needs_judge`. `rescore(..., provisional_file=None)` and `--provisional-file` (default `<run-dir>/provisional.json` when present). `provisional.json` is loaded with a pydantic model (a bad `schema_version` fails clearly). A metric is provisional when its static flag is set or a `judge_prompts` entry appears in the file for `ctx.judge_model`; a file for another judge model marks nothing. Matching is on `prompt_id` only (conservative, mvp). The guide says `judge-check` writes under `--out`, and the file reaches rescore by `--provisional-file` or by copying it into the run directory.
 
 ## Alternatives rejected
 - Parsing with a regex for `{.*}`: breaks on braces in strings and on a second object.
@@ -31,7 +31,7 @@ NEW package `convomem_arena/replay/judging/`:
 
 ## Risks
 - Privacy: fixtures are hand-written; `raw` replies stay in the gitignored run dir.
-- Contract: the verdict record and `provisional.json` schema are what #46 builds on; both carry a `schema` or version field.
+- Contract: the verdict record and `provisional.json` schema are what #46 builds on; both carry a version field (`schema_version` in `provisional.json`).
 - No new dependencies; Hub taskset untouched (no change to `convomem_arena/__init__.py`, `pyproject.toml`).
 - Docs impact as listed.
 
@@ -43,3 +43,9 @@ M
 
 ## Build notes
 `provisional.json` read/write lives in `judging/provisional.py` (NEW; shared by CLI and rescore). Case-file `expected` values are full verdicts validated with the schema and compared through `key`. A tied or all-error baseline counts against agreement. `validate` checks unknown keys itself, since pydantic's `model_validate` has no `extra` argument across supported versions.
+
+## Outcome (PR #83)
+
+- `replay/judging/`: tolerant `parse_verdict`, strict `validate`, uncached `judge_once` wrapped by cached `run_judge`, `ReplayJudge` registry (empty until #46), `check_prompt` with four rates, and `provisional.json` (`schema_version: 1`) written atomically every run.
+- `judge-check` CLI writes `report.json` and `provisional.json` under `--out`; rescore reads `--provisional-file` (default `<run-dir>/provisional.json`) and marks matching `judge_prompts` metrics provisional.
+- Review follow-ups (nested unknown keys, up-front case validation, `--cases` with several judges, "never checked" visibility, a `--no-judges` test) are in #84.
