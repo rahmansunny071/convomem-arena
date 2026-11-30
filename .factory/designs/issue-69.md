@@ -49,3 +49,6 @@ listed shapes.
 
 ## Size estimate
 S
+
+## Outcome
+Built as designed. `scrub_error` is public in `driver.py`; `_send_one` returns `(record, stop)`. Open questions resolved with the defaults above (always stop on timeout; retry-errors split to #90).

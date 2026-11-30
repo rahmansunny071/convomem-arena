@@ -11,6 +11,7 @@ recorded as `suspended` and the next recorded user turn is sent without an answe
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -29,6 +30,8 @@ from convomem_arena.replay.trace import (
     TurnRecord,
     WriteEvent,
 )
+
+_OK_STATUSES = ("completed", "suspended")  # what a harness may report
 
 
 @dataclass
@@ -151,25 +154,57 @@ def _record(turn: Turn, result: TurnResult | None, status: str, **kw) -> TurnRec
     )
 
 
+_URL_PASSWORD = re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+@")
+_QUERY_VALUE = re.compile(r"([?&][^=&\s#]+)=[^&\s#]*")
+_AUTH_TOKEN = re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+
+
+def scrub_error(text: str) -> str:
+    """Remove what could be a credential from an error message before it is recorded:
+    `user:password@` in a URL, query-string values and `Bearer`/`Basic` tokens."""
+    text = _URL_PASSWORD.sub("[redacted]@", text)
+    text = _QUERY_VALUE.sub(r"\1=[redacted]", text)
+    return _AUTH_TOKEN.sub(r"\1 [redacted]", text)
+
+
 async def _send_one(
     harness: Harness,
     turn: Turn,
     timeout: float | None,
     retries: int,
     sleep: Callable[[float], object],
-) -> TurnRecord:
+) -> tuple[TurnRecord, bool]:
+    """Send one turn; return its record and whether the run must stop (the driver's own
+    timeout: the assistant may still be working, so the next turn would break the order)."""
     started = time.time()
     clock = time.monotonic()
     attempt = 0
+
+    def fail(partial: TurnResult | None, message: str) -> TurnRecord:
+        return _record(
+            turn,
+            partial,
+            "error",
+            error=scrub_error(message),
+            started_at=started,
+            duration_s=time.monotonic() - clock,
+        )
+
     while True:
         try:
-            result = await asyncio.wait_for(harness.send(turn), timeout)
-            return _record(
-                turn,
-                result,
-                result.status,
-                started_at=started,
-                duration_s=time.monotonic() - clock,
+            async with asyncio.timeout(timeout) as scope:
+                result = await harness.send(turn)
+            if result.status not in _OK_STATUSES:
+                return fail(result, f"harness returned invalid status {result.status!r}"), False
+            return (
+                _record(
+                    turn,
+                    result,
+                    result.status,
+                    started_at=started,
+                    duration_s=time.monotonic() - clock,
+                ),
+                False,
             )
         except TransportError as err:
             wrote = bool(
@@ -183,35 +218,16 @@ async def _send_one(
             )
             if wrote or attempt >= retries:
                 message = f"{err} (not retried: it wrote memory)" if wrote else str(err)
-                return _record(
-                    turn,
-                    err.partial,
-                    "error",
-                    error=message,
-                    started_at=started,
-                    duration_s=time.monotonic() - clock,
-                )
+                return fail(err.partial, message), False
             attempt += 1
             await sleep(min(2.0**attempt, 30.0))
-        except TimeoutError:
-            # The assistant may still be working on the turn, so it is never retried.
-            return _record(
-                turn,
-                None,
-                "error",
-                error=f"timed out after {timeout}s",
-                started_at=started,
-                duration_s=time.monotonic() - clock,
-            )
+        except TimeoutError as err:
+            if scope.expired():
+                # The assistant may still be working on the turn: never retried, run stops.
+                return fail(None, f"timed out after {timeout}s"), True
+            return fail(None, f"harness raised TimeoutError: {err}"), False
         except TurnError as err:
-            return _record(
-                turn,
-                err.partial,
-                "error",
-                error=str(err),
-                started_at=started,
-                duration_s=time.monotonic() - clock,
-            )
+            return fail(err.partial, str(err)), False
 
 
 async def replay(
@@ -236,6 +252,7 @@ async def replay(
     After the last turn, a harness with a `memory_backend()` is probed: `probes.jsonl` and
     `snapshot.json` are written (see `replay.probes`). `probes=None` probes when the harness has
     one, `True` requires one, `False` never probes; a run that stopped early is not probed.
+    A turn that exceeds `timeout` stops the run too: the assistant may still be working on it.
     """
     backend_of = getattr(harness, "memory_backend", None)
     if probes and backend_of is None:
@@ -264,7 +281,7 @@ async def replay(
             if turn.id in done:
                 summary.already_recorded += 1
                 continue
-            record = await _send_one(harness, turn, timeout, retries, sleep)
+            record, stop = await _send_one(harness, turn, timeout, retries, sleep)
             run.append(record)
             summary.sent += 1
             if record.status == "completed":
@@ -273,7 +290,7 @@ async def replay(
                 summary.suspended += 1
             else:
                 summary.errors += 1
-                if fail_fast:
+                if fail_fast or stop:
                     summary.stopped_early = True
                     break
         if probes is not False and backend_of is not None and not summary.stopped_early:
