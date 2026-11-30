@@ -183,3 +183,78 @@ def test_endpoint_host():
     assert endpoint_host("http://127.0.0.1:11434/v1") == "127.0.0.1:11434"
     assert endpoint_host("localhost:8080") == "localhost:8080"
     assert endpoint_host(None) is None
+    assert endpoint_host("http://[::1]:8080/v1") == "[::1]:8080"
+    assert endpoint_host("http://[::1]/v1") == "[::1]"
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1:11434", "[::1]:8080"])
+def test_model_endpoint_host_accepts_host_only(stream, host):
+    assert config_for(stream, model_endpoint_host=host).model_endpoint_host == host
+
+
+@pytest.mark.parametrize(
+    "bad", ["http://h/v1", "user:pw@h", "h/v1", "h?key=1", "h#frag", "h 1", "https://h"]
+)
+def test_model_endpoint_host_rejects_more_than_a_host(stream, bad):
+    with pytest.raises(ValueError):
+        config_for(stream, model_endpoint_host=bad)
+
+
+def _rewrite_manifest(run, edit):
+    rows = [json.loads(x) for x in run.manifest_path.read_text().splitlines()]
+    edit(rows)
+    run.manifest_path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_manifest_carries_a_schema_version_and_reads_without_one(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    assert json.loads(run.manifest_path.read_text().splitlines()[0])["schema_version"] == 1
+    _rewrite_manifest(run, lambda rows: rows[0].pop("schema_version"))
+    assert run.stream().stream_hash == stream.stream_hash
+
+
+def test_manifest_with_an_unknown_schema_version_is_rejected(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    _rewrite_manifest(run, lambda rows: rows[0].update(schema_version=99))
+    with pytest.raises(RunDirError, match="schema_version"):
+        run.stream()
+
+
+def test_an_edited_manifest_turn_is_detected(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    _rewrite_manifest(run, lambda rows: rows[1].update(text=rows[1]["text"] + " edited"))
+    with pytest.raises(RunDirError, match="stream_hash"):
+        run.stream()
+
+
+def test_append_rejects_a_turn_outside_the_stream(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    foreign = record_for(stream.turns[0]).model_copy(update={"turn_id": "other/c/0"})
+    with pytest.raises(RunDirError, match="not in the stream"):
+        run.append(foreign)
+    assert not run.traces_path.exists()
+
+
+def test_append_reads_the_trace_once(stream, tmp_path, monkeypatch):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    calls = []
+    original = RunDir.records
+
+    def counting(self):
+        calls.append(1)
+        return original(self)
+
+    monkeypatch.setattr(RunDir, "records", counting)
+    for turn in stream.turns[:3]:
+        run.append(record_for(turn))
+    assert len(calls) == 1
+    with pytest.raises(RunDirError, match="already recorded"):
+        run.append(record_for(stream.turns[0]))
+
+
+def test_create_retries_after_a_crash_between_manifest_and_config(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    run.config_path.unlink()  # the state a crash between the two writes leaves
+    again = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    assert again.config().run_id == "r1" and again.stream().stream_hash == stream.stream_hash
+    assert not list(again.path.glob("*.tmp"))

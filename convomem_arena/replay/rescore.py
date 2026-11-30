@@ -32,7 +32,7 @@ from convomem_arena.replay.retrieval_metrics import (
     pool_probes,
     probe_metrics,
 )
-from convomem_arena.replay.stream import Stream, stream_hash
+from convomem_arena.replay.stream import Stream
 from convomem_arena.replay.trace import CONFIG, RunConfig, RunDir, RunDirError, TurnRecord
 from convomem_arena.vellum_eval.run import arena_version
 
@@ -154,8 +154,6 @@ def find_runs(path: str | Path) -> list[RunDir]:
 def load_run(run: RunDir) -> tuple[RunConfig, Stream, list[TurnRecord]]:
     config = run.config()
     stream = run.stream()
-    if stream_hash(stream.turns) != stream.stream_hash:
-        raise RunDirError(f"{run.manifest_path}: turns do not match the recorded stream_hash")
     run.check_stream(stream)
     return config, stream, list(run.records())
 
