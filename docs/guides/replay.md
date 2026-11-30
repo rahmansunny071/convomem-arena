@@ -15,7 +15,7 @@ python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
     --harness <name or package.module:Class> [--harness-opt KEY=VALUE ...] \
     [--local-root PATH] [--categories user_facts,changing_facts] [--history-size 24] \
     [--out outputs/replay | --run-dir DIR] [--smoke] [--max-turns N] [--resume] \
-    [--timeout 600] [--retries 2] [--fail-fast]
+    [--timeout 600] [--retries 2] [--fail-fast] [--probes | --no-probes] [--probe-k 5]
 ```
 
 `--harness memory` wraps a plain chat model with a memory backend and adds its own flags
@@ -179,8 +179,8 @@ After the last turn a `--harness memory` run asks the **backend** (not the chat 
 labelled question: `backend.search(question, k)`, with `k` from `--probe-k` (default 5). It writes
 `probes.jsonl` (question id, `k`, the ranked ids of the hits, an `error` name if the search
 failed) and `snapshot.json` (the store's final items) into the run directory, so rescoring needs
-nothing else. `--no-probes` skips it; `--probes` insists on it and is an error with a harness that
-has no backend. A harness opts in by having a `memory_backend()` method. `search` must not change
+nothing else. `--no-probes` skips it; `--probes` insists on it and is an error, before any run directory is
+created, with a harness that has no `memory_backend()`. A harness opts in by having a `memory_backend()` method. `search` must not change
 the store. A run that stopped early (`--fail-fast`) is not probed. Both files hold text derived
 from ConvoMem rows and stay in the run directory.
 

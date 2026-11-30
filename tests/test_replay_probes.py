@@ -6,7 +6,7 @@ import json
 
 import pytest
 from test_replay_backends import FakeChat, no_sleep, run_memory
-from test_replay_stream import PERSONA, FakeSource
+from test_replay_stream import FIXTURE, PERSONA, FakeSource
 
 from convomem_arena.replay import cli
 from convomem_arena.replay.backends import get_backend
@@ -251,7 +251,7 @@ def test_no_probes_flag_and_non_backend_harness(tmp_path):
     )
     asyncio_run(replay(EchoHarness(), stream, tmp_path / "e", config, sleep=no_sleep))
     assert RunDir(tmp_path / "e").probes() is None
-    with pytest.raises(ValueError, match="memory backend"):
+    with pytest.raises(ValueError, match="memory_backend"):
         asyncio_run(
             replay(EchoHarness(), stream, tmp_path / "e2", config, probes=True, sleep=no_sleep)
         )
@@ -265,20 +265,59 @@ def test_no_probes_flag_and_non_backend_harness(tmp_path):
     assert RunDir(tmp_path / "m").probes() is None
 
 
-def test_cli_probes_needs_the_memory_harness(tmp_path):
-    with pytest.raises(SystemExit, match="--probes needs --harness memory"):
-        cli.main(
-            [
-                "run",
-                "--persona",
-                "x",
-                "--harness",
-                "echo",
-                "--probes",
-                "--local-root",
-                str(tmp_path),
-            ]
-        )
+class BackendHarness(EchoHarness):
+    """A custom harness (not named `memory`) that opts in to probes."""
+
+    name = "backend-harness"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.backend = CannedBackend({})
+
+    def memory_backend(self):
+        return self.backend
+
+
+CLI_RUN = ["run", "--persona", "me", "--local-root", str(FIXTURE), "--history-size", "6"]
+
+
+def test_cli_probes_accepts_any_harness_with_a_memory_backend(tmp_path):
+    out = tmp_path / "run"
+    cli.main(
+        [
+            *CLI_RUN,
+            "--harness",
+            "test_replay_probes:BackendHarness",
+            "--probes",
+            "--run-dir",
+            str(out),
+        ]
+    )
+    assert RunDir(out).probes() is not None and RunDir(out).snapshot() is not None
+
+
+def test_cli_probes_without_a_backend_exits_cleanly_and_leaves_no_run_dir(tmp_path):
+    out = tmp_path / "run"
+    with pytest.raises(SystemExit, match="memory_backend"):
+        cli.main([*CLI_RUN, "--harness", "echo", "--probes", "--run-dir", str(out)])
+    assert not out.exists()
+
+
+def test_replay_rejects_probes_before_creating_or_resuming_a_run(tmp_path):
+    stream = load_stream(FakeSource(), PERSONA, history_size=5)
+    config = RunConfig(
+        run_id="e",
+        harness=Component(name="echo"),
+        stream=stream.params,
+        stream_hash=stream.stream_hash,
+        dataset_revision="x",
+        convomem_arena_version="t",
+    )
+    with pytest.raises(ValueError, match="memory_backend"):
+        asyncio_run(replay(EchoHarness(), stream, tmp_path / "n", config, probes=True))
+    assert not (tmp_path / "n").exists()
+    with pytest.raises(ValueError, match="memory_backend"):
+        asyncio_run(replay(EchoHarness(), stream, tmp_path / "n", config, resume=True, probes=True))
 
 
 def asyncio_run(coro):

@@ -236,6 +236,9 @@ async def replay(
     `snapshot.json` are written (see `replay.probes`). `probes=None` probes when the harness has
     one, `True` requires one, `False` never probes; a run that stopped early is not probed.
     """
+    backend_of = getattr(harness, "memory_backend", None)
+    if probes and backend_of is None:
+        raise ValueError("probes need a harness with a memory_backend() method")
     path = Path(run_dir)
     if resume:
         if not (path / "config.json").exists():
@@ -253,9 +256,6 @@ async def replay(
         config.run_id, path, workdir, stream, config, resumed=resume, already_recorded=len(done)
     )
 
-    backend_of = getattr(harness, "memory_backend", None)
-    if probes and backend_of is None:
-        raise ValueError("probes need a harness with a memory backend (--harness memory)")
     try:
         await harness.start(context)
         for turn in select_turns(stream, config.max_turns, config.smoke):

@@ -157,8 +157,6 @@ def memory_harness(args: argparse.Namespace) -> Harness:
 
 
 def cmd_run(args: argparse.Namespace) -> None:
-    if args.probes and args.harness != "memory":
-        raise SystemExit("--probes needs --harness memory (a harness with a memory backend)")
     if args.probe_k < 1:
         raise SystemExit("--probe-k must be at least 1")
     stream = stream_from_args(args)
@@ -217,20 +215,23 @@ def cmd_run(args: argparse.Namespace) -> None:
             **({"harness_info": describe()} if describe else {}),
         },
     )
-    summary = asyncio.run(
-        replay(
-            harness,
-            stream,
-            run_dir,
-            config,
-            resume=args.resume,
-            timeout=args.timeout,
-            retries=args.retries,
-            fail_fast=args.fail_fast,
-            probes=args.probes,
-            probe_k=args.probe_k,
+    try:
+        summary = asyncio.run(
+            replay(
+                harness,
+                stream,
+                run_dir,
+                config,
+                resume=args.resume,
+                timeout=args.timeout,
+                retries=args.retries,
+                fail_fast=args.fail_fast,
+                probes=args.probes,
+                probe_k=args.probe_k,
+            )
         )
-    )
+    except ValueError as err:
+        raise SystemExit(str(err)) from None
     print(json.dumps(summary.as_dict(), indent=1))
 
 
