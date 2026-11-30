@@ -1,0 +1,317 @@
+"""Send a persona's user turns, in order, to a harness under test and record each turn.
+
+The driver is assistant-agnostic: a `Harness` is anything that can start one thread, take one
+user turn at a time and report what happened (reply, memory calls, writes, injections). The
+driver records what the harness reports and never interprets it; the metrics do that.
+
+Replay has no simulated user. When a harness pauses to ask the user something, the turn is
+recorded as `suspended` and the next recorded user turn is sent without an answer.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Literal, Protocol
+
+from convomem_arena.replay.stream import Stream, Turn
+from convomem_arena.replay.trace import (
+    Injection,
+    MemoryCall,
+    RunConfig,
+    RunDir,
+    RunDirError,
+    TextRef,
+    TurnRecord,
+    WriteEvent,
+)
+
+
+@dataclass
+class TurnResult:
+    reply: str | None = None
+    status: Literal["completed", "suspended"] = "completed"
+    suspended_reason: str | None = None  # the harness paused to ask the user
+    memory_calls: list[MemoryCall] = field(default_factory=list)
+    writes: list[WriteEvent] = field(default_factory=list)
+    injections: list[Injection] = field(default_factory=list)
+
+
+class TurnError(Exception):
+    """A turn failed. `partial` holds what the harness observed before it failed."""
+
+    def __init__(self, message: str, partial: TurnResult | None = None) -> None:
+        super().__init__(message)
+        self.partial = partial
+
+
+class TransportError(TurnError):
+    """The harness could not reach the assistant; the turn may be retried if nothing was
+    written."""
+
+
+@dataclass
+class RunContext:
+    run_id: str
+    run_dir: Path
+    workdir: Path  # fresh, per run
+    stream: Stream
+    config: RunConfig
+    # True when this call continues an existing run: `start()` should reattach to the thread
+    # it opened for `run_id` (keep what it needs under `workdir`) instead of opening a new one.
+    resumed: bool = False
+    already_recorded: int = 0
+
+
+class Harness(Protocol):
+    name: str
+    version: str | None
+
+    async def start(self, run: RunContext) -> None: ...  # new thread, or reattach if resumed
+
+    async def send(self, turn: Turn) -> TurnResult: ...  # one user turn, until it ends
+
+    async def close(self) -> None: ...
+
+
+@dataclass
+class ReplaySummary:
+    run_dir: Path
+    sent: int = 0
+    completed: int = 0
+    suspended: int = 0
+    errors: int = 0
+    already_recorded: int = 0
+    stopped_early: bool = False
+
+    def as_dict(self) -> dict:
+        return {
+            "run_dir": str(self.run_dir),
+            "sent": self.sent,
+            "completed": self.completed,
+            "suspended": self.suspended,
+            "errors": self.errors,
+            "already_recorded": self.already_recorded,
+            "stopped_early": self.stopped_early,
+        }
+
+
+def select_turns(stream: Stream, max_turns: int | None, smoke: bool) -> list[Turn]:
+    """All turns, or the first `max_turns`; a smoke run adds the first evidence turn if the
+    limit would leave it out, so one memory-relevant turn is always exercised."""
+    if max_turns is None:
+        return list(stream.turns)
+    chosen = list(stream.turns[:max_turns])
+    if smoke and not any(t.is_evidence for t in chosen):
+        first = next((t for t in stream.turns if t.is_evidence), None)
+        if first is not None:
+            chosen.append(first)
+    return chosen
+
+
+# Fields that must match for a resumed run to continue an existing run directory.
+_RESUME_KEYS = (
+    "harness",
+    "backend",
+    "write_policy",
+    "retrieval_mode",
+    "stream",
+    "stream_hash",
+    "smoke",
+    "max_turns",
+)
+
+
+def _check_resumable(existing: RunConfig, wanted: RunConfig) -> None:
+    old, new = existing.model_dump(), wanted.model_dump()
+    differ = [k for k in _RESUME_KEYS if old[k] != new[k]]
+    if differ:
+        raise RunDirError(f"cannot resume: the run was made with different {', '.join(differ)}")
+
+
+def _record(turn: Turn, result: TurnResult | None, status: str, **kw) -> TurnRecord:
+    result = result or TurnResult()
+    return TurnRecord(
+        turn_id=turn.id,
+        position=turn.position,
+        user_text_ref=TextRef.of(turn),
+        reply=result.reply,
+        status=status,
+        suspended_reason=result.suspended_reason if status == "suspended" else None,
+        memory_calls=result.memory_calls,
+        writes=result.writes,
+        injections=result.injections,
+        **kw,
+    )
+
+
+async def _send_one(
+    harness: Harness,
+    turn: Turn,
+    timeout: float | None,
+    retries: int,
+    sleep: Callable[[float], object],
+) -> TurnRecord:
+    started = time.time()
+    clock = time.monotonic()
+    attempt = 0
+    while True:
+        try:
+            result = await asyncio.wait_for(harness.send(turn), timeout)
+            return _record(
+                turn,
+                result,
+                result.status,
+                started_at=started,
+                duration_s=time.monotonic() - clock,
+            )
+        except TransportError as err:
+            wrote = bool(
+                err.partial
+                and (
+                    err.partial.writes
+                    or any(
+                        c.kind in {"write", "update", "delete"} for c in err.partial.memory_calls
+                    )
+                )
+            )
+            if wrote or attempt >= retries:
+                message = f"{err} (not retried: it wrote memory)" if wrote else str(err)
+                return _record(
+                    turn,
+                    err.partial,
+                    "error",
+                    error=message,
+                    started_at=started,
+                    duration_s=time.monotonic() - clock,
+                )
+            attempt += 1
+            await sleep(min(2.0**attempt, 30.0))
+        except TimeoutError:
+            # The assistant may still be working on the turn, so it is never retried.
+            return _record(
+                turn,
+                None,
+                "error",
+                error=f"timed out after {timeout}s",
+                started_at=started,
+                duration_s=time.monotonic() - clock,
+            )
+        except TurnError as err:
+            return _record(
+                turn,
+                err.partial,
+                "error",
+                error=str(err),
+                started_at=started,
+                duration_s=time.monotonic() - clock,
+            )
+
+
+async def replay(
+    harness: Harness,
+    stream: Stream,
+    run_dir: str | Path,
+    config: RunConfig,
+    *,
+    resume: bool = False,
+    timeout: float | None = 600.0,
+    retries: int = 2,
+    fail_fast: bool = False,
+    sleep: Callable[[float], object] = asyncio.sleep,
+) -> ReplaySummary:
+    """Replay `stream` through `harness` into `run_dir`, one turn at a time, in one thread.
+
+    A new run refuses a directory that already holds one. With `resume`, turns already in
+    `traces.jsonl` are skipped, but only when the config and the stream match the recorded run.
+    """
+    path = Path(run_dir)
+    if resume:
+        if not (path / "config.json").exists():
+            raise RunDirError(f"cannot resume: no run in {path}")
+        run = RunDir(path)
+        _check_resumable(run.config(), config)
+        run.check_stream(stream)
+    else:
+        run = RunDir.create(path, config, stream)
+    done = run.recorded_ids()
+    summary = ReplaySummary(run_dir=path)
+    workdir = path / "work"
+    workdir.mkdir(exist_ok=True)
+    context = RunContext(
+        config.run_id, path, workdir, stream, config, resumed=resume, already_recorded=len(done)
+    )
+
+    try:
+        await harness.start(context)
+        for turn in select_turns(stream, config.max_turns, config.smoke):
+            if turn.id in done:
+                summary.already_recorded += 1
+                continue
+            record = await _send_one(harness, turn, timeout, retries, sleep)
+            run.append(record)
+            summary.sent += 1
+            if record.status == "completed":
+                summary.completed += 1
+            elif record.status == "suspended":
+                summary.suspended += 1
+            else:
+                summary.errors += 1
+                if fail_fast:
+                    summary.stopped_early = True
+                    break
+    finally:
+        await harness.close()
+    return summary
+
+
+Step = TurnResult | Exception | Callable[[Turn], TurnResult]
+
+
+class ScriptedHarness:
+    """A test double: replies from a script keyed by turn id (a `TurnResult`, an exception to
+    raise, or a list of those for successive attempts); unscripted turns complete with "ok".
+
+    Records the thread it was started with and every turn it saw, in order."""
+
+    name = "scripted"
+    version = "1"
+
+    def __init__(self, script: dict[str, Step | list[Step]] | None = None) -> None:
+        self.script = {
+            k: list(v) if isinstance(v, list) else [v] for k, v in (script or {}).items()
+        }
+        self.threads: list[str] = []
+        self.seen: list[str] = []
+        self.closed = False
+        self.resumed = False
+
+    async def start(self, run: RunContext) -> None:
+        self.threads.append(f"thread-{run.run_id}")
+        self.resumed = run.resumed
+
+    async def send(self, turn: Turn) -> TurnResult:
+        self.seen.append(turn.id)
+        steps = self.script.get(turn.id)
+        step: Step = (steps.pop(0) if len(steps) > 1 else steps[0]) if steps else TurnResult("ok")
+        if isinstance(step, Exception):
+            raise step
+        if callable(step):
+            return step(turn)
+        return step
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+class EchoHarness(ScriptedHarness):
+    """Replies "ok" to every turn and never calls memory: checks the plumbing of a live run
+    (stream, run directory, resume) without any assistant."""
+
+    name = "echo"
+
+    def __init__(self) -> None:
+        super().__init__()

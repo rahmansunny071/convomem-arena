@@ -106,3 +106,5 @@ Reading rules: an unterminated last line of `traces.jsonl` (a crash in the middl
 skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id
 that appears twice. Fields a later version adds are ignored, but an unknown `schema_version` is an
 error.
+
+To run a replay, see [Replay a persona](../guides/replay.md).
