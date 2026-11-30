@@ -244,10 +244,59 @@ def cmd_rescore(args: argparse.Namespace) -> None:
             judges=not args.no_judges and bool(args.judge_model),
             judge_model=args.judge_model,
             cache_dir=args.cache_dir,
+            provisional_file=args.provisional_file,
         )
     except (RunDirError, ValueError) as err:
         raise SystemExit(str(err)) from None
     print(json.dumps({"counts": summary["counts"], "headline": summary["headline"]}, indent=1))
+
+
+def cmd_judge_check(args: argparse.Namespace) -> None:
+    from convomem_arena.replay.judging.base import JUDGES
+    from convomem_arena.replay.judging.provisional import (
+        PROVISIONAL_FILE,
+        write_atomic,
+        write_provisional,
+    )
+    from convomem_arena.replay.judging.robustness import check_prompt, load_cases
+
+    if args.repeats < 1:
+        raise SystemExit("--repeats must be at least 1")
+    if not 0 <= args.bar <= 1:
+        raise SystemExit("--bar must be between 0 and 1")
+    if not JUDGES:
+        raise SystemExit("no replay judge prompts are registered, nothing to check")
+    endpoint = JudgeEndpoint(
+        **{
+            k: v
+            for k, v in {
+                "base_url": args.judge_base_url,
+                "model": args.judge_model,
+                "api_key_var": args.judge_api_key_var,
+            }.items()
+            if v
+        }
+    )
+    reports = []
+    for judge in JUDGES.values():
+        path = args.cases or judge.cases
+        if path is None:
+            raise SystemExit(f"{judge.prompt_id}: no case file (pass --cases)")
+        try:
+            cases = load_cases(path, judge.prompt_id)
+        except ValueError as err:
+            raise SystemExit(str(err)) from None
+        reports.append(check_prompt(endpoint, judge, cases, args.repeats, args.bar))
+    out = Path(args.out)
+    write_provisional(out / PROVISIONAL_FILE, reports, args.judge_model, args.bar)
+    doc = {
+        "judge_model": args.judge_model,
+        "bar": args.bar,
+        "repeats": args.repeats,
+        "prompts": [r.as_dict() for r in reports],
+    }
+    write_atomic(out / "report.json", doc)
+    print(json.dumps(doc, indent=1))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -316,7 +365,25 @@ def build_parser() -> argparse.ArgumentParser:
     score.add_argument("--judge-model", help="judge model for judge metrics, when any exist")
     score.add_argument("--no-judges", action="store_true", help="skip judge metrics (offline)")
     score.add_argument("--cache-dir", help="verdict cache (default: <run-dir>/verdicts)")
+    score.add_argument(
+        "--provisional-file",
+        help="provisional.json from judge-check (default: <run-dir>/provisional.json if present)",
+    )
     score.set_defaults(func=cmd_rescore)
+
+    check = sub.add_parser(
+        "judge-check", help="check replay judge prompts for robustness (manual, local endpoint)"
+    )
+    check.add_argument("--judge-model", required=True)
+    check.add_argument(
+        "--judge-base-url", help="OpenAI-compatible endpoint (default: local Ollama)"
+    )
+    check.add_argument("--judge-api-key-var", help="env var holding the API key")
+    check.add_argument("--repeats", type=int, default=3, help="judge calls per case and variant")
+    check.add_argument("--bar", type=float, default=0.9, help="every rate must reach this")
+    check.add_argument("--cases", help="case file (default: the registered judge's own)")
+    check.add_argument("--out", default="outputs/replay-judge-check", help="output folder")
+    check.set_defaults(func=cmd_judge_check)
     return p
 
 
