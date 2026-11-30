@@ -1262,6 +1262,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#replay-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replay safety
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1563,6 +1574,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#replay-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replay safety
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1755,6 +1777,31 @@
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="n">type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"subprocess"</span>
 </code></pre></div>
 <p><code>vf-validate</code> nests the same settings under <code>[taskset]</code> / <code>[taskset.task]</code> (its flags are <code>--taskset.*</code>) and takes the runtime as <code>--runtime.type</code>.</p>
+<h2 id="replay-safety">Replay safety<a class="headerlink" href="#replay-safety" title="Permanent link">&para;</a></h2>
+<p>Flags and environment variables of <code>python -m convomem_arena.replay</code> that keep conversation text on
+this machine (see <a href="../../guides/replay/#safety-and-privacy">Replay a persona</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run --allow-host HOST</code></td>
+<td><code>--harness memory</code> only, repeatable. Allow a non-loopback model or embedding host. Recorded in <code>config.json</code> <code>options.allow_hosts</code>. Without it, only loopback endpoints are accepted</td>
+</tr>
+<tr>
+<td><code>check-endpoint --base-url URL --model NAME [--api-key-var VAR] [--allow-host HOST]</code></td>
+<td>Check that the endpoint honours a forced <code>tool_choice</code>; exit code 1 when it does not</td>
+</tr>
+<tr>
+<td><code>MEM0_TELEMETRY=False</code>, <code>ANONYMIZED_TELEMETRY=False</code>, <code>LANGSMITH_TRACING=false</code>, <code>LANGCHAIN_TRACING_V2=false</code>, <code>DO_NOT_TRACK=1</code></td>
+<td>Set by replay before any optional library is imported, overriding the environment, and checked again after the backend's setup. A backend that turns one on is refused. <code>config.json</code> records <code>options.telemetry: "off"</code></td>
+</tr>
+</tbody>
+</table>
 
 
 
