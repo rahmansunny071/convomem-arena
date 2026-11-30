@@ -27,6 +27,43 @@ CONSOLIDATION_JOBS = ("memory_v2_consolidate", "memory_v2_reembed", "memory_v3_m
 BUFFER_ENTRY = re.compile(r"^- ", re.MULTILINE)
 
 
+class CredentialError(ValueError):
+    """A `--credential` spec or its file can't be used."""
+
+
+@dataclass(frozen=True)
+class CredentialFile:
+    """One vault field (`service`/`field`) whose value lives in a private file on this machine."""
+
+    service: str
+    field: str
+    path: Path
+
+    @classmethod
+    def parse(cls, spec: str) -> CredentialFile:
+        """`SERVICE:FIELD=FILE`, e.g. `acp:claude_oauth_token=~/.vellum-rsi/claude-token`."""
+        key, sep, path = spec.partition("=")
+        service, colon, name = key.partition(":")
+        if not sep or not colon or not service or not name or not path:
+            raise CredentialError(f"--credential wants SERVICE:FIELD=FILE, got {spec!r}")
+        return cls(service, name, Path(path).expanduser())
+
+    def read(self) -> str:
+        """The value, after checking that only the owner can read the file."""
+        try:
+            mode = self.path.stat().st_mode
+        except OSError as err:
+            raise CredentialError(f"credential file {self.path}: {err.strerror}") from None
+        if mode & 0o077:
+            raise CredentialError(
+                f"credential file {self.path} is readable by others; run chmod 600 on it"
+            )
+        value = self.path.read_text().strip()
+        if not value:
+            raise CredentialError(f"credential file {self.path} is empty")
+        return value
+
+
 @dataclass
 class VellumInstance:
     name: str
@@ -34,6 +71,8 @@ class VellumInstance:
     """A vellum-assistant checkout (or worktree) with `cli/` and `assistant/`."""
     mlflow_url: str = "http://127.0.0.1:5055"
     mlflow_experiment: str = "vellum-rsi-eval"
+    credential_files: list[CredentialFile] = field(default_factory=list)
+    """Vault fields stored again after every restore, which wipes their values."""
     log: list[str] = field(default_factory=list)
 
     # ------------------------------------------------------------- paths
@@ -130,7 +169,43 @@ class VellumInstance:
         self.vellum("restore", self.name, "--from", str(path.expanduser().resolve()), timeout=900)
         self._repair_pid_files(live)
         self.wait_healthy()
+        self.store_credentials()
         self.restart_memory_worker()
+
+    def store_credentials(self) -> None:
+        """Store each `credential_files` value in the instance vault.
+
+        The value goes on the `assistant credentials set` command line (the CLI has no stdin
+        form), never into the log, and is masked in any error.
+        """
+        for cred in self.credential_files:
+            value = cred.read()
+            argv = [
+                "bun",
+                str(self.source_dir / "assistant/src/index.ts"),
+                "credentials",
+                "set",
+                "--service",
+                cred.service,
+                "--field",
+                cred.field,
+                value,
+            ]
+            self.log.append(f"credentials set --service {cred.service} --field {cred.field}")
+            proc = subprocess.run(
+                argv,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=self._env(),
+                cwd=self.workspace if self.workspace.is_dir() else None,
+            )
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout).replace(value, "***")[-800:]
+                raise RuntimeError(
+                    f"storing {cred.service}/{cred.field} failed ({proc.returncode}): {detail}"
+                )
 
     @staticmethod
     def _pid_alive(text: str) -> bool:

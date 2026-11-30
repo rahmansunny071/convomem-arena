@@ -37,7 +37,12 @@ from convomem_arena.data import (
     Source,
     persona_split,
 )
-from convomem_arena.vellum_eval.instance import VellumInstance, reply_text
+from convomem_arena.vellum_eval.instance import (
+    CredentialError,
+    CredentialFile,
+    VellumInstance,
+    reply_text,
+)
 from convomem_arena.vellum_eval.judge import JudgeEndpoint, judge_answer
 from convomem_arena.vellum_eval.overlay import Overlay, parse_overlay
 from convomem_arena.vellum_eval.plan import EvalPlan, build_plan, import_payload
@@ -195,6 +200,17 @@ def summarize(plan: EvalPlan, scores: list[dict], meta: dict) -> dict:
         "convomem_arena_version": arena_version(),
         **meta,
     }
+
+
+def parse_credentials(specs: list[str]) -> list[CredentialFile]:
+    """`--credential` specs, each file checked now so a long run doesn't fail at its first restore."""
+    creds = [CredentialFile.parse(spec) for spec in specs]
+    for cred in creds:
+        cred.read()
+    keys = [(c.service, c.field) for c in creds]
+    if len(set(keys)) != len(keys):
+        raise CredentialError("--credential names the same SERVICE:FIELD twice")
+    return creds
 
 
 def stage_build(
@@ -401,9 +417,20 @@ def main(argv: list[str] | None = None) -> None:
         metavar="SRC=DEST",
         help="copy SRC to DEST under the workspace after every restore (repeatable)",
     )
+    p.add_argument(
+        "--credential",
+        action="append",
+        default=[],
+        metavar="SERVICE:FIELD=FILE",
+        help=(
+            "a vault field stored again after every restore, which wipes it (repeatable), "
+            "e.g. acp:claude_oauth_token=~/.vellum-rsi/claude-token; the file must be chmod 600"
+        ),
+    )
     args = p.parse_args(argv)
     try:
         overlay = parse_overlay(args.config, args.workspace_file)
+        credentials = parse_credentials(args.credential)
     except ValueError as err:
         raise SystemExit(str(err)) from None
     stages = set(args.stages.split(","))
@@ -449,7 +476,10 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     inst = VellumInstance(
-        args.instance, Path(args.source).expanduser(), mlflow_experiment=args.mlflow_experiment
+        args.instance,
+        Path(args.source).expanduser(),
+        mlflow_experiment=args.mlflow_experiment,
+        credential_files=credentials,
     )
     if "build" in stages:
         print("[build] stage A", flush=True)
