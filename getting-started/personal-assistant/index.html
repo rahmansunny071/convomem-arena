@@ -1735,6 +1735,10 @@
 <td>Copy the file <code>SRC</code> to <code>DEST</code> under the instance workspace. <code>DEST</code> must be relative and stay inside the workspace (Vellum only loads prompt overrides from there). Repeatable.</td>
 </tr>
 <tr>
+<td><code>--credential SERVICE:FIELD=FILE</code></td>
+<td>Store the file's value in the instance vault (<code>assistant credentials set</code>) after every restore, which wipes vault values. The file must be readable only by you (<code>chmod 600</code>) and is checked before the run starts. The value is kept out of logs, errors and run outputs, though it is on the <code>assistant</code> command line (visible in <code>ps</code>) for that moment. Repeatable.</td>
+</tr>
+<tr>
 <td><code>--config KEY=VALUE</code></td>
 <td>Run <code>assistant config set KEY VALUE</code> (the CLI reads <code>VALUE</code> as JSON, else as text). Applied after the files. Repeatable.</td>
 </tr>
@@ -1782,7 +1786,7 @@
 <p>The build restores snapshots over the instance's workspace. Never point it at an assistant you use day to day.</p>
 </div>
 <ul>
-<li><strong>A freshly hatched instance</strong> with <code>mlflowTracing.enabled</code>, connections and profiles for every call site, and a Claude Code token stored if call sites use the <code>claude-code</code> provider. A snapshot restore wipes that token's value, so set it again after each restore.</li>
+<li><strong>A freshly hatched instance</strong> with <code>mlflowTracing.enabled</code>, connections and profiles for every call site, and a Claude Code token if call sites use the <code>claude-code</code> provider. A snapshot restore wipes that token's value, so keep it in a file only you can read (<code>chmod 600</code>) and pass <code>--credential acp:claude_oauth_token=FILE</code>: the harness stores it again after every restore.</li>
 <li><strong>A clean shell environment.</strong> The harness strips <code>VELLUM_WORKSPACE_DIR</code> and <code>*_IPC_SOCKET_DIR</code> inherited from your shell; a profile that exports another instance's values would otherwise make daemons bind that instance's socket.</li>
 <li><strong>The Vellum checkout's dependencies, the credential executor included.</strong> <code>assistant config set</code> (the overlay, and any setup by hand) waits on the credential executor, so install it with the assistant: <code>bun install --frozen-lockfile --filter=@vellumai/assistant --filter=@vellumai/vellum-gateway --filter=@vellumai/credential-executor</code>.</li>
 <li><strong>PID files survive a restore.</strong> Bundles carry the <code>*.pid</code> files of the instance they were taken from, and <code>vellum restore</code> writes them over the live ones, so the next <code>vellum sleep</code> would miss the running assistant. The harness reads the live PID files before each restore, puts them back after it, and removes stale ones.</li>

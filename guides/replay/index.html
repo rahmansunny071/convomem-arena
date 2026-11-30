@@ -2169,7 +2169,8 @@ snapshot over the instance's workspace, and every replayed turn writes to its me
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>run<span class="w"> </span>--persona<span class="w"> </span>Financial_Advisor<span class="w"> </span>--split<span class="w"> </span>dev<span class="w"> </span>--harness<span class="w"> </span>vellum<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span>--instance<span class="w"> </span>vellum-rsi-eval<span class="w"> </span>--vellum-source<span class="w"> </span>~/src/vellum-assistant<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="o">[</span>--baseline<span class="w"> </span>~/.vellum-rsi/eval/baseline.vbundle<span class="o">]</span><span class="w"> </span><span class="o">[</span>--settle-s<span class="w"> </span><span class="m">60</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="o">[</span>--mlflow-url<span class="w"> </span>http://127.0.0.1:5055<span class="o">]</span><span class="w"> </span><span class="o">[</span>--mlflow-experiment<span class="w"> </span>vellum-rsi-eval<span class="o">]</span><span class="w"> </span>--smoke
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="o">[</span>--credential<span class="w"> </span>acp:claude_oauth_token<span class="o">=</span>~/.vellum-rsi/claude-token<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="o">[</span>--mlflow-url<span class="w"> </span>http://127.0.0.1:5055<span class="o">]</span><span class="w"> </span><span class="o">[</span>--mlflow-experiment<span class="w"> </span>vellum-rsi-eval<span class="o">]</span><span class="w"> </span>--smoke
 </code></pre></div>
 <p>Smoke-test one persona first (<code>--smoke</code>), then run it in full. <code>--instance</code> and <code>--vellum-source</code>
 are required. The instance needs MLflow turn tracing on, as for <code>vellum_eval</code>, and uses whatever
@@ -2192,6 +2193,9 @@ model provider you configured; the harness adds no model calls of its own.</p>
   A turn that hits the cap is recorded with <code>notes.settle_timed_out: true</code> and the run goes on.
   (The buffer itself only drains when consolidation runs, so waiting for an empty buffer would hit
   the cap on every turn.)</li>
+<li><strong>Credentials.</strong> <code>--credential SERVICE:FIELD=FILE</code> (repeatable) stores a vault value again
+  after the baseline restore, which wipes it; the file must be <code>chmod 600</code>. Use it for the Claude
+  Code token (<code>acp:claude_oauth_token</code>) when call sites run on the <code>claude-code</code> provider.</li>
 <li><strong>Writes.</strong> New buffer entries and new, changed or deleted concept pages since the previous
   turn, attributed to the turn in which they first appear. A write that lands while a turn settles
   counts for that turn; one that lands after the cap counts for the next, which the windowed
