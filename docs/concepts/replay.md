@@ -103,6 +103,6 @@ A `TurnRecord` holds:
 | `started_at`, `duration_s`, `error` | timing, and the error of an `error` turn |
 
 Reading rules: an unterminated last line of `traces.jsonl` (a crash in the middle of a write) is
-skipped, and cut before the next append; any other malformed line is an error, and so is a turn id
+skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id
 that appears twice. Fields a later version adds are ignored, but an unknown `schema_version` is an
 error.

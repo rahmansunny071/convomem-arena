@@ -14,3 +14,11 @@ Built in yolo mode (maintainer's standing OK for lane #34, 2026-11-30).
 - `RunConfig` has `model_endpoint_host` and `api_key_env` fields only; `endpoint_host()` strips
   scheme, user info, path and query.
 - `WriteEvent` = `op` (`add`/`update`/`delete`), `item_id`, `text`.
+
+## Implementation notes
+- Review: two blockers, both in `records()`: a crash cut inside a multibyte character raised
+  `UnicodeDecodeError`, and a complete record missing only its newline was counted, then cut by
+  the next append. `records()` now reads bytes and skips any unterminated last line, matching
+  `append`; two tests cover both cases. A non-object JSON line raises `RunDirError`.
+- Follow-ups filed as one improvement issue (manifest schema version, host-only validation,
+  IPv6 hosts, append cost).

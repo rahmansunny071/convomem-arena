@@ -242,23 +242,23 @@ class RunDir:
             )
 
     def records(self) -> Iterator[TurnRecord]:
-        """Records in file order. An unterminated, unparsable last line (a crash mid-write) is
-        skipped; any other bad line, an unknown schema version or a repeated turn id raises."""
+        """Records in file order. An unterminated last line (a crash mid-write) is skipped,
+        whether or not it parses, and the next `append` cuts it; any other bad line, an unknown
+        schema version or a repeated turn id raises."""
         if not self.traces_path.exists():
             return
-        text = self.traces_path.read_text("utf-8")
-        lines = text.split("\n")
+        lines = self.traces_path.read_bytes().split(b"\n")
+        complete = lines[:-1]  # the last element is b"" or an unterminated line
         seen: set[str] = set()
-        for number, line in enumerate(lines, 1):
-            if not line.strip():
+        for number, raw in enumerate(complete, 1):
+            if not raw.strip():
                 continue
-            last = number == len(lines)  # no trailing newline after it
             try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                if last:
-                    return
+                data = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 raise RunDirError(f"{self.traces_path}:{number}: not JSON") from None
+            if not isinstance(data, dict):
+                raise RunDirError(f"{self.traces_path}:{number}: not a record")
             _check_schema(data, f"{self.traces_path}:{number}")
             record = TurnRecord.model_validate(data)
             if record.turn_id in seen:
@@ -270,6 +270,7 @@ class RunDir:
         return {r.turn_id for r in self.records()}
 
     def last_record(self) -> TurnRecord | None:
+        """The last record written, whatever its status (resume continues after it)."""
         last = None
         for last in self.records():
             pass

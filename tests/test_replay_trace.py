@@ -105,6 +105,27 @@ def test_truncated_last_line_is_ignored_and_repaired(stream, tmp_path):
     assert [r.turn_id for r in run.records()] == [t.id for t in stream.turns[:2]]
 
 
+def test_a_multibyte_character_cut_mid_write_is_skipped(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    run.append(record_for(stream.turns[0]))
+    cut = record_for(stream.turns[1], reply="café 🙂").model_dump_json().encode("utf-8")
+    with open(run.traces_path, "ab") as f:
+        f.write(cut[: cut.index("🙂".encode()) + 2])
+    assert [r.turn_id for r in run.records()] == [stream.turns[0].id]
+    run.append(record_for(stream.turns[1], reply="café 🙂"))
+    assert [r.reply for r in run.records()] == [None, "café 🙂"]
+
+
+def test_a_complete_record_without_its_newline_is_not_counted(stream, tmp_path):
+    run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
+    run.append(record_for(stream.turns[0]))
+    with open(run.traces_path, "a") as f:
+        f.write(record_for(stream.turns[1]).model_dump_json())  # no trailing newline
+    assert run.recorded_ids() == {stream.turns[0].id}  # resume re-runs turn 1
+    run.append(record_for(stream.turns[1]))
+    assert [r.turn_id for r in run.records()] == [t.id for t in stream.turns[:2]]
+
+
 def test_a_bad_line_in_the_middle_raises(stream, tmp_path):
     run = RunDir.create(tmp_path / "r1", config_for(stream), stream)
     with open(run.traces_path, "w") as f:
