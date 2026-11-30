@@ -1169,6 +1169,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#rescore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rescore
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rescore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#summaryjson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        summary.json
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verdict-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdict cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1635,6 +1674,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#rescore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rescore
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rescore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#summaryjson" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        summary.json
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verdict-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verdict cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1853,6 +1931,83 @@ for "live" misses, while a memory that happens to share common words with a fact
 Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
 <code>labels_excluded_unreplayable</code> and <code>labels_unmatched_evidence</code> count over the whole stream, the
 other counts over the replayed turns. <code>error</code> and <code>skipped</code> turns count as replayed.</p>
+<h2 id="rescore">Rescore<a class="headerlink" href="#rescore" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>rescore<span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="w"> </span><span class="o">[</span>--window<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--coverage<span class="w"> </span><span class="m">0</span>.6<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span>
+</code></pre></div>
+<p>recomputes every metric from the files of a run, <strong>without the harness</strong>, and writes
+<code>metrics.json</code> and <code>summary.json</code> into <code>DIR</code>. <code>DIR</code> is one run directory, or a folder whose
+sub-folders are run directories (one per persona) made with the same harness, backend, write
+policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
+<code>stream_hash</code>, never changes <code>traces.jsonl</code>, and refuses to overwrite a <code>metrics.json</code> written for
+other runs. Change <code>--window</code> or <code>--coverage</code> and run it again: the traces stay as they are.</p>
+<p>With no judge metrics (none exist yet) or with <code>--no-judges</code>, rescore makes no network calls and
+the same inputs give a byte-identical <code>metrics.json</code>.</p>
+<p><code>metrics.json</code> holds, per persona, every metric and the per-turn match table. Metrics are
+registered with <code>convomem_arena.replay.rescore.register_metric(name, fn, pool=..., needs_judge=...,
+provisional=..., headline=[...])</code>, so a new metric needs no change to rescore.</p>
+<h3 id="summaryjson">summary.json<a class="headerlink" href="#summaryjson" title="Permanent link">&para;</a></h3>
+<p>Aggregates only, never text (schema 1):</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>harness</code>, <code>backend</code>, <code>write_policy</code>, <code>retrieval_mode</code></td>
+<td>what was run</td>
+</tr>
+<tr>
+<td><code>oracle</code></td>
+<td><code>true</code> for the <code>labelled_turns</code> write policy, which writes only on turns known to hold facts: its call scores are trivially high, so it is never ranked</td>
+</tr>
+<tr>
+<td><code>smoke</code></td>
+<td>any of the runs was a smoke run</td>
+</tr>
+<tr>
+<td><code>window</code>, <code>min_coverage</code></td>
+<td>the matching parameters</td>
+</tr>
+<tr>
+<td><code>judge_models</code></td>
+<td>judge models used, if any</td>
+</tr>
+<tr>
+<td><code>counts</code></td>
+<td>personas, replayed turns, evidence turns, suspended and error turns</td>
+</tr>
+<tr>
+<td><code>macro</code></td>
+<td>per-persona mean of every ratio; personas where it is <code>null</code> are skipped and counted in <code>macro_skipped_personas</code></td>
+</tr>
+<tr>
+<td><code>pooled</code></td>
+<td>the same ratios computed over all personas together (sum of numerators over sum of denominators)</td>
+</tr>
+<tr>
+<td><code>headline</code></td>
+<td><code>call_f1_strict</code>, <code>call_f1_w&lt;N&gt;</code>, <code>write_f1_strict</code>, <code>write_f1_w&lt;N&gt;</code>, <code>false_call_rate</code>, each with the aggregate it uses (<code>macro</code> by default, because personas differ in length)</td>
+</tr>
+<tr>
+<td><code>provisional</code></td>
+<td>metrics whose judge prompt hasn't passed the robustness bar</td>
+</tr>
+<tr>
+<td><code>convomem_arena_version</code></td>
+<td>the version that computed it</td>
+</tr>
+</tbody>
+</table>
+<h3 id="verdict-cache">Verdict cache<a class="headerlink" href="#verdict-cache" title="Permanent link">&para;</a></h3>
+<p>Judge metrics (later issues) keep their verdicts in <code>&lt;run-dir&gt;/verdicts/</code> (or <code>--cache-dir</code>),
+keyed by the sha256 of the prompt version, the judge model, the item id and the rendered prompt
+(<code>convomem_arena.replay.cache.VerdictCache</code>). A hit is reused; an error (transport, parse,
+timeout) is never cached, so a re-run judges only what failed. Entries are written atomically, and
+a corrupt one is judged again.</p>
 
 
 
