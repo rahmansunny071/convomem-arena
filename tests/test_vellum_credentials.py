@@ -89,3 +89,18 @@ def test_cli_refuses_an_open_credential_file(tmp_path):
     path = secret(tmp_path, 0o644)
     with pytest.raises(SystemExit, match="chmod 600"):
         run_mod.main(["--source", "/src", "--instance", "a", "--credential", f"acp:tok={path}"])
+
+
+def test_store_timeout_keeps_the_value_out(monkeypatch, tmp_path):
+    inst = VellumInstance(
+        "a", Path("/src"), credential_files=[CredentialFile("acp", "tok", secret(tmp_path))]
+    )
+
+    def hang(argv, **kw):
+        raise subprocess.TimeoutExpired(argv, 120)
+
+    monkeypatch.setattr(subprocess, "run", hang)
+    with pytest.raises(RuntimeError) as err:
+        inst.store_credentials()
+    assert "timed out" in str(err.value) and FAKE not in str(err.value)
+    assert err.value.__cause__ is None and err.value.__suppress_context__

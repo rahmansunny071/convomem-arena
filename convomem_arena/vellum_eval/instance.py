@@ -192,15 +192,21 @@ class VellumInstance:
                 value,
             ]
             self.log.append(f"credentials set --service {cred.service} --field {cred.field}")
-            proc = subprocess.run(
-                argv,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                env=self._env(),
-                cwd=self.workspace if self.workspace.is_dir() else None,
-            )
+            try:
+                proc = subprocess.run(
+                    argv,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    env=self._env(),
+                    cwd=self.workspace if self.workspace.is_dir() else None,
+                )
+            except subprocess.TimeoutExpired:
+                # The exception's message holds the argv, value included.
+                raise RuntimeError(
+                    f"storing {cred.service}/{cred.field} timed out after 120 s"
+                ) from None
             if proc.returncode != 0:
                 detail = (proc.stderr or proc.stdout).replace(value, "***")[-800:]
                 raise RuntimeError(

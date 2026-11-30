@@ -60,7 +60,7 @@ python -m convomem_arena.vellum_eval.run --source /path/to/vellum-assistant --in
 | Option | What it does |
 |---|---|
 | `--workspace-file SRC=DEST` | Copy the file `SRC` to `DEST` under the instance workspace. `DEST` must be relative and stay inside the workspace (Vellum only loads prompt overrides from there). Repeatable. |
-| `--credential SERVICE:FIELD=FILE` | Store the file's value in the instance vault (`assistant credentials set`) after every restore, which wipes vault values. The file must be readable only by you (`chmod 600`) and is checked before the run starts. The value never goes into logs or run outputs, though it is on the `assistant` command line for that moment. Repeatable. |
+| `--credential SERVICE:FIELD=FILE` | Store the file's value in the instance vault (`assistant credentials set`) after every restore, which wipes vault values. The file must be readable only by you (`chmod 600`) and is checked before the run starts. The value is kept out of logs, errors and run outputs, though it is on the `assistant` command line (visible in `ps`) for that moment. Repeatable. |
 | `--config KEY=VALUE` | Run `assistant config set KEY VALUE` (the CLI reads `VALUE` as JSON, else as text). Applied after the files. Repeatable. |
 
 Write-path keys (the consolidation or retrospective prompt) take effect because the overlay goes on before the history is imported. A cached snapshot (`--reuse-snapshot`) was built under whatever overlay was active then, so rebuild memory when a candidate changes the write path.
