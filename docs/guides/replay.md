@@ -92,8 +92,8 @@ model provider you configured; the harness adds no model calls of its own.
   search, any other tool `other`); injections are the concept pages memory v3 chose for the turn
   (`memory.v3.retrieve` span: page slugs, characters, a hash of their text); a turn with an
   `ask_question` call is `suspended`.
-- **Settling.** After the trace, the harness waits until no memory job is pending or running and
-  the buffer has stopped growing between two polls, for at most `--settle-s` seconds (default 60).
+- **Settling.** After the trace, the harness waits until no memory job is running or due (a job
+  deferred to later doesn't count) and the buffer has stopped growing between two polls, for at most `--settle-s` seconds (default 60).
   A turn that hits the cap is recorded with `notes.settle_timed_out: true` and the run goes on.
   (The buffer itself only drains when consolidation runs, so waiting for an empty buffer would hit
   the cap on every turn.)

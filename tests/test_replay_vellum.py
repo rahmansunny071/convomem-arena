@@ -287,3 +287,25 @@ def test_transport_error_type_is_raised_for_undelivered(stream):
     asyncio.run(harness.start(RunContext("r1", None, None, stream, None)))
     with pytest.raises(TransportError):
         asyncio.run(harness.send(stream.turns[0]))
+
+
+def test_pending_memory_jobs_ignores_deferred_jobs(tmp_path, monkeypatch):
+    import sqlite3
+    import time as _time
+
+    from convomem_arena.vellum_eval.instance import VellumInstance
+
+    inst = VellumInstance("x", tmp_path)
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: tmp_path))
+    db = inst.db("assistant-memory")
+    db.parent.mkdir(parents=True)
+    now = int(_time.time() * 1000)
+    with sqlite3.connect(db) as con:
+        con.execute("CREATE TABLE memory_jobs (type TEXT, status TEXT, run_after INTEGER)")
+        con.execute("INSERT INTO memory_jobs VALUES ('sweep', 'pending', ?)", (now + 6 * 3600_000,))
+        con.execute("INSERT INTO memory_jobs VALUES ('done', 'completed', ?)", (now,))
+    assert inst.pending_memory_jobs() == 0
+    with sqlite3.connect(db) as con:
+        con.execute("INSERT INTO memory_jobs VALUES ('extract', 'pending', ?)", (now - 1000,))
+        con.execute("INSERT INTO memory_jobs VALUES ('embed', 'running', ?)", (now + 9999,))
+    assert inst.pending_memory_jobs() == 2

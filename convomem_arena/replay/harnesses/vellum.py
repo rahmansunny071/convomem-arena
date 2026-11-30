@@ -65,7 +65,10 @@ def memory_calls(trace: dict) -> list[MemoryCall]:
         args = args if isinstance(args, dict) else {}
         text = args.get("content") if tool == "remember" else args.get("query")
         status = span.get("status") or {}
-        failed = isinstance(status, dict) and status.get("status_code") == "ERROR"
+        code = (
+            (status.get("status_code") or status.get("code")) if isinstance(status, dict) else None
+        )
+        failed = code in {"ERROR", "STATUS_CODE_ERROR"}
         calls.append(
             MemoryCall(
                 kind=KINDS.get(tool, "other"),
@@ -126,7 +129,7 @@ class VellumHarness:
         baseline: str | Path | None = None,
         settle_s: float = 60.0,
         poll_s: float = 2.0,
-        trace_timeout_s: float = 900.0,
+        trace_timeout_s: float = 480.0,  # with settling, under the driver's 600 s timeout
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:

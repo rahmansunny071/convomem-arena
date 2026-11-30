@@ -271,10 +271,14 @@ class VellumInstance:
         return n
 
     def pending_memory_jobs(self) -> int:
-        """Memory jobs of any type that are pending or running."""
+        """Memory jobs of any type that are running, or pending and due now. A job deferred to
+        later (`run_after` in the future, e.g. a sweep postponed for hours) doesn't count."""
+        now_ms = int(time.time() * 1000)
         with sqlite3.connect(f"file:{self.db('assistant-memory')}?mode=ro", uri=True) as con:
             (n,) = con.execute(
-                "SELECT COUNT(*) FROM memory_jobs WHERE status IN ('pending','running')"
+                "SELECT COUNT(*) FROM memory_jobs WHERE status = 'running' "
+                "OR (status = 'pending' AND run_after <= ?)",
+                (now_ms,),
             ).fetchone()
         return n
 
