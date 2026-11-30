@@ -92,5 +92,13 @@ Write-path keys (the consolidation or retrospective prompt) take effect because 
 
 A low score has four possible causes, and the diagnostics help separate them: the fact was never **captured**, **consolidation** dropped it, **retrieval** didn't inject it, or the model had it and still **answered** wrong. Below ten concept pages, Vellum's memory v3 runs a *lean profile* that skips its selector, so a small history never tests retrieval; the report says so when that happens.
 
+`answer_in_memory` in `scores.jsonl` tells you whether a fact made it into the concept pages, but not whether it was captured at all. The probe separates the two from the build's snapshot:
+
+```bash
+python -m convomem_arena.vellum_eval.probe outputs/vellum-eval/<run-id> [<run-dir> ...]
+```
+
+For every `user_facts` and `changing_facts` question it records `in_buffer` (the answer is in `memory/buffer.md` or `memory/archive/*.md`, which keeps every captured entry after consolidation drains the buffer) and `in_pages` (the answer is in `memory/concepts/`), with the same matcher the run uses. It writes `probe.json` in the run directory: question ids, categories, the two flags, counts (buffer entries, archive files and entries, pages), per-category `capture_rate` and `write_rate`, and overall `never_captured` and `lost_in_consolidation`. It holds no question, answer or memory text. The snapshot is the one `build.json` names (`snapshot`, or `reused_snapshot` for a reused build; a moved run finds it in the `snapshots/` folder next to it), read in place without extracting it. A run without a snapshot (`--no-snapshot`) gets `"snapshot": null` and no flags.
+
 !!! tip "Only want to test Vellum's model?"
     To run the ordinary benchmark with a Vellum assistant answering from a history in its prompt, see [Use a Vellum assistant as the model](../guides/vellum-as-model.md).
