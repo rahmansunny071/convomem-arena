@@ -7,6 +7,8 @@ A run directory `<out>/<run_id>/` holds:
   one `question` line per planned question. Derived from ConvoMem rows, so it stays in the run
   directory and is never committed.
 - `traces.jsonl`: one `TurnRecord` per line, appended and flushed as the replay proceeds.
+- `probes.jsonl` and `snapshot.json`: written once at the end of a replay whose harness has a
+  memory backend: the ids each end-of-run probe retrieved, and the store's final contents.
 
 Everything a metric needs is in these files, so a run can be rescored without the harness.
 """
@@ -30,6 +32,8 @@ TRACE_SCHEMA = 1
 CONFIG = "config.json"
 MANIFEST = "manifest.jsonl"
 TRACES = "traces.jsonl"
+PROBES = "probes.jsonl"
+SNAPSHOT = "snapshot.json"
 
 
 class RunDirError(ValueError):
@@ -77,6 +81,16 @@ class Injection(BaseModel):
     item_ids: list[str] = []
     chars: int = 0
     text_hash: str | None = None
+
+
+class ProbeRow(BaseModel):
+    """One end-of-run probe: the ids the backend returned for a planned question."""
+
+    schema_version: int = TRACE_SCHEMA
+    question_id: str
+    k: int
+    hit_ids: list[str] = []
+    error: str | None = None
 
 
 Status = Literal["completed", "suspended", "error", "skipped"]
@@ -148,6 +162,12 @@ def _fsync_append(path: Path, line: str) -> None:
         os.fsync(f.fileno())
 
 
+def _replace(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, "utf-8")
+    os.replace(tmp, path)
+
+
 def _drop_partial_tail(path: Path) -> None:
     """Cut an unterminated last line (a crash mid-write) so the next append starts clean."""
     if not path.exists() or path.stat().st_size == 0:
@@ -176,6 +196,14 @@ class RunDir:
     @property
     def manifest_path(self) -> Path:
         return self.path / MANIFEST
+
+    @property
+    def probes_path(self) -> Path:
+        return self.path / PROBES
+
+    @property
+    def snapshot_path(self) -> Path:
+        return self.path / SNAPSHOT
 
     @classmethod
     def create(cls, path: str | Path, config: RunConfig, stream: Stream) -> RunDir:
@@ -284,3 +312,37 @@ class RunDir:
             raise RunDirError(f"turn {record.turn_id} is already recorded in {self.traces_path}")
         _drop_partial_tail(self.traces_path)
         _fsync_append(self.traces_path, record.model_dump_json() + "\n")
+
+    def write_probes(self, rows: list[ProbeRow], items: list[tuple[str, str]]) -> None:
+        """Replace `probes.jsonl` and `snapshot.json` (each written atomically)."""
+        _replace(self.probes_path, "".join(r.model_dump_json() + "\n" for r in rows))
+        doc = {
+            "schema_version": TRACE_SCHEMA,
+            "items": [{"id": i, "text": t} for i, t in items],
+        }
+        _replace(self.snapshot_path, json.dumps(doc, indent=1) + "\n")
+
+    def probes(self) -> list[ProbeRow] | None:
+        """The recorded probes, or `None` when the run has none."""
+        if not self.probes_path.exists():
+            return None
+        rows = []
+        for number, line in enumerate(self.probes_path.read_text("utf-8").splitlines(), 1):
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                raise RunDirError(f"{self.probes_path}:{number}: not JSON") from None
+            _check_schema(data, f"{self.probes_path}:{number}")
+            rows.append(ProbeRow.model_validate(data))
+        return rows
+
+    def snapshot(self) -> dict[str, str] | None:
+        """Item id -> text of the store's final contents, or `None` when not recorded."""
+        if not self.snapshot_path.exists():
+            return None
+        try:
+            data = json.loads(self.snapshot_path.read_text("utf-8"))
+        except json.JSONDecodeError:
+            raise RunDirError(f"{self.snapshot_path}: not JSON") from None
+        _check_schema(data, str(self.snapshot_path))
+        return {i["id"]: i["text"] for i in data["items"]}

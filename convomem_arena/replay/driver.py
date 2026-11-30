@@ -224,11 +224,17 @@ async def replay(
     retries: int = 2,
     fail_fast: bool = False,
     sleep: Callable[[float], object] = asyncio.sleep,
+    probes: bool | None = None,
+    probe_k: int = 5,
 ) -> ReplaySummary:
     """Replay `stream` through `harness` into `run_dir`, one turn at a time, in one thread.
 
     A new run refuses a directory that already holds one. With `resume`, turns already in
     `traces.jsonl` are skipped, but only when the config and the stream match the recorded run.
+
+    After the last turn, a harness with a `memory_backend()` is probed: `probes.jsonl` and
+    `snapshot.json` are written (see `replay.probes`). `probes=None` probes when the harness has
+    one, `True` requires one, `False` never probes; a run that stopped early is not probed.
     """
     path = Path(run_dir)
     if resume:
@@ -247,6 +253,9 @@ async def replay(
         config.run_id, path, workdir, stream, config, resumed=resume, already_recorded=len(done)
     )
 
+    backend_of = getattr(harness, "memory_backend", None)
+    if probes and backend_of is None:
+        raise ValueError("probes need a harness with a memory backend (--harness memory)")
     try:
         await harness.start(context)
         for turn in select_turns(stream, config.max_turns, config.smoke):
@@ -265,6 +274,10 @@ async def replay(
                 if fail_fast:
                     summary.stopped_early = True
                     break
+        if probes is not False and backend_of is not None and not summary.stopped_early:
+            from convomem_arena.replay.probes import write_probes
+
+            write_probes(run, stream, backend_of(), probe_k)
     finally:
         await harness.close()
     return summary

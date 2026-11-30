@@ -87,6 +87,8 @@ can be recomputed later without the assistant (`convomem_arena.replay.trace.RunD
 | `config.json` | `RunConfig`: schema version, harness and backend (name, version), write policy, retrieval mode, the model endpoint's host only (never a key; at most the *name* of the environment variable that holds one), the stream parameters, `stream_hash`, `dataset_revision`, the convomem-arena version, whether it was a smoke run, and `options` (for `--harness memory`, `oracle: true` when the write policy is `labelled_turns`) |
 | `manifest.jsonl` | the stream: a `stream` line (parameters, hash, unreplayable and unmatched evidence), one `turn` line per turn (id, position, evidence labels, text) and one `question` line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed |
 | `traces.jsonl` | one `TurnRecord` per line, appended and flushed to disk after every turn |
+| `probes.jsonl` | `--harness memory` only, written after the last turn: one line per labelled question with the ranked ids the backend returned (`question_id`, `k`, `hit_ids`, `error`). Never committed |
+| `snapshot.json` | `--harness memory` only: the store's final items (`id`, `text`), so rescore can resolve ids to text. Derived from ConvoMem rows: stays in the run directory |
 
 A `TurnRecord` holds:
 

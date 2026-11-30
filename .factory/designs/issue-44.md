@@ -31,10 +31,11 @@ Replay scores what a harness writes, not what it retrieves: a backend that write
 - No new dependency, no network, no workflow change. Docs impact listed above.
 - Vellum injections are concept page ids; they may not resolve to stored text, so injection recall can be low or `None` there (counted in `injection_unresolved_items`).
 
-## Open questions
-- Store `covered` in `probes.jsonl`? Default: no, derive at rescore from hit ids and `snapshot.json`.
-- Several earlier facts for turn k: one needed unit per earlier fact, not all-or-nothing. Default: per fact.
-- Rubric categories: skipped and counted, not scored by key terms. Default: skip.
+## Decisions (maintainer approved the defaults)
+- `covered` is not stored in `probes.jsonl`; it is derived at rescore from hit ids and `snapshot.json`.
+- A turn needing several earlier facts counts one needed unit per earlier fact.
+- Rubric categories are skipped and counted (`probe_skipped_rubric`); abstention is counted, never recall.
+- Vellum ids that don't resolve are counted in `injection_unresolved_items`; not verified here.
 
 ## Size estimate
 M
