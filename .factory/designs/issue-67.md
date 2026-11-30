@@ -43,7 +43,7 @@ No new dependencies, no data. A manifest written before this change (no `schema_
 still load: covered by a test. Docs impact: concepts page.
 
 ## Open questions
-- Add a guard on `options`? Proposed default: no (decision recorded here).
+None for the maintainer. Decision taken: no guard on `options` (see Alternatives rejected).
 
 ## Size estimate
 S

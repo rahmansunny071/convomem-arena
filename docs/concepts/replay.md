@@ -92,7 +92,7 @@ can be recomputed later without the assistant (`convomem_arena.replay.trace.RunD
 | File | Content |
 |---|---|
 | `config.json` | `RunConfig`: schema version, harness and backend (name, version), write policy, retrieval mode, the model endpoint's host only (never a key; at most the *name* of the environment variable that holds one), the stream parameters, `stream_hash`, `dataset_revision`, the convomem-arena version, whether it was a smoke run, and `options` (for `--harness memory`, `oracle: true` when the write policy is `labelled_turns`, `allow_hosts` and `telemetry: "off"`) |
-| `manifest.jsonl` | the stream: a `stream` line (parameters, hash, unreplayable and unmatched evidence), one `turn` line per turn (id, position, evidence labels, text) and one `question` line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed |
+| `manifest.jsonl` | the stream: a `stream` line (`schema_version`, parameters, hash, unreplayable and unmatched evidence), one `turn` line per turn (id, position, evidence labels, text) and one `question` line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed |
 | `traces.jsonl` | one `TurnRecord` per line, appended and flushed to disk after every turn |
 | `probes.jsonl` | `--harness memory` only, written after the last turn: one line per labelled question with the ranked ids the backend returned (`question_id`, `k`, `hit_ids`, `error`). Never committed |
 | `snapshot.json` | `--harness memory` only: the store's final items (`id`, `text`), so rescore can resolve ids to text. Derived from ConvoMem rows: stays in the run directory |
@@ -116,5 +116,14 @@ Reading rules: an unterminated last line of `traces.jsonl` (a crash in the middl
 skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id
 that appears twice. Fields a later version adds are ignored, but an unknown `schema_version` is an
 error.
+
+Reading the manifest checks its `schema_version` (a manifest without one counts as version 1) and
+recomputes `stream_hash` from the turns, so an edited manifest is an error. `model_endpoint_host`
+must be `host` or `host:port` (an IPv6 host keeps its brackets); a URL, user info or path is
+rejected. `append` refuses a turn id that is not in the manifest's stream.
+
+`create` writes the manifest and then the config, each atomically. A crash between the two leaves a
+manifest without a `config.json`; the directory does not count as a run, and creating it again
+overwrites that manifest.
 
 To run a replay, see [Replay a persona](../guides/replay.md).

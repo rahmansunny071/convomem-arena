@@ -10,6 +10,9 @@ A run directory `<out>/<run_id>/` holds:
 - `probes.jsonl` and `snapshot.json`: written once at the end of a replay whose harness has a
   memory backend: the ids each end-of-run probe retrieved, and the store's final contents.
 
+`create` writes the manifest, then the config, each atomically. `config.json` is what marks a run
+as existing, so a crash between the two leaves a manifest alone, which a retry overwrites.
+
 Everything a metric needs is in these files, so a run can be rescored without the harness.
 """
 
@@ -17,14 +20,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from convomem_arena.replay.stream import Stream, StreamParams, Turn, text_sha256
+from convomem_arena.replay.stream import Stream, StreamParams, Turn, stream_hash, text_sha256
 from convomem_arena.vellum_eval.plan import PlannedQuestion
 
 TRACE_SCHEMA = 1
@@ -139,6 +143,16 @@ class RunConfig(BaseModel):
     max_turns: int | None = None
     options: dict = Field(default_factory=dict)  # harness/backend settings (no secrets)
 
+    @field_validator("model_endpoint_host")
+    @classmethod
+    def _host_only(cls, value: str | None) -> str | None:
+        if value is not None and _NOT_HOST.search(value):
+            raise ValueError("model_endpoint_host must be host[:port] only")
+        return value
+
+
+_NOT_HOST = re.compile(r"://|[@/?#\s]")
+
 
 def endpoint_host(url: str | None) -> str | None:
     """`host[:port]` of `url`, without scheme, user info, path or query."""
@@ -146,6 +160,8 @@ def endpoint_host(url: str | None) -> str | None:
         return None
     parts = urlsplit(url if "//" in url else f"//{url}")
     host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
     return f"{host}:{parts.port}" if parts.port else host or None
 
 
@@ -184,6 +200,8 @@ class RunDir:
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
+        self._recorded: set[str] | None = None
+        self._stream_ids: set[str] | None = None
 
     @property
     def config_path(self) -> Path:
@@ -217,6 +235,7 @@ class RunDir:
         lines = [
             {
                 "type": "stream",
+                "schema_version": TRACE_SCHEMA,
                 "params": stream.params.model_dump(),
                 "dataset_revision": stream.dataset_revision,
                 "stream_hash": stream.stream_hash,
@@ -226,8 +245,8 @@ class RunDir:
             *({"type": "turn", **t.model_dump()} for t in stream.turns),
             *({"type": "question", **q.model_dump()} for q in stream.questions),
         ]
-        run.manifest_path.write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
-        run.config_path.write_text(config.model_dump_json(indent=1), "utf-8")
+        _replace(run.manifest_path, "".join(json.dumps(x) + "\n" for x in lines))
+        _replace(run.config_path, config.model_dump_json(indent=1))
         return run
 
     def config(self) -> RunConfig:
@@ -253,6 +272,11 @@ class RunDir:
                 questions.append(PlannedQuestion.model_validate(row))
         if header is None:
             raise RunDirError(f"{self.manifest_path}: no stream line")
+        _check_schema(
+            {"schema_version": header.get("schema_version", TRACE_SCHEMA)}, str(self.manifest_path)
+        )
+        if stream_hash(turns) != header["stream_hash"]:
+            raise RunDirError(f"{self.manifest_path}: turns do not match the recorded stream_hash")
         return Stream(
             params=StreamParams.model_validate(header["params"]),
             dataset_revision=header["dataset_revision"],
@@ -308,10 +332,17 @@ class RunDir:
 
     def append(self, record: TurnRecord) -> None:
         """Append one record and flush it to disk; a turn id may be recorded once only."""
-        if record.turn_id in self.recorded_ids():
+        if self._stream_ids is None:
+            self._stream_ids = {t.id for t in self.stream().turns}
+        if record.turn_id not in self._stream_ids:
+            raise RunDirError(f"turn {record.turn_id} is not in the stream of {self.path}")
+        if self._recorded is None:
+            self._recorded = self.recorded_ids()
+        if record.turn_id in self._recorded:
             raise RunDirError(f"turn {record.turn_id} is already recorded in {self.traces_path}")
         _drop_partial_tail(self.traces_path)
         _fsync_append(self.traces_path, record.model_dump_json() + "\n")
+        self._recorded.add(record.turn_id)
 
     def write_probes(self, rows: list[ProbeRow], items: list[tuple[str, str]]) -> None:
         """Replace `probes.jsonl` and `snapshot.json` (each written atomically)."""
