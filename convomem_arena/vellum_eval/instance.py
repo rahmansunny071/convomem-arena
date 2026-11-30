@@ -159,26 +159,54 @@ class VellumInstance:
         self.assistant("memory", "v3", "rebuild-index", check=False, timeout=120)
 
     def reset_vector_index(self, idle_timeout_s: float = 900) -> None:
-        """Start the instance on an empty Qdrant index, rebuilt from the workspace's pages.
+        """Start the instance on an empty Qdrant index, rebuilt from the workspace's data.
 
         `vellum backup` bundles exclude Qdrant and `restore` keeps the live index, so a persona
         restored over another would still have the other's vectors. The instance is stopped (which
-        stops its Qdrant), its index folder `<workspace>/data/qdrant` is removed, and on start
-        Vellum finds an empty concept-page collection with pages on disk and re-embeds them. The
-        harness then waits for the memory jobs to finish and rebuilds the v3 lanes.
+        stops its Qdrant), the index storage under `<workspace>/data/qdrant` is removed (the
+        Qdrant binary in `bin/` is kept), and the messages lexical-backfill checkpoints are cleared
+        so the start re-queues that backfill. On start Vellum finds an empty concept-page
+        collection with pages on disk and re-embeds them; the harness waits for the memory jobs to
+        finish and rebuilds the v3 lanes.
         """
         data = (self.workspace / "data").resolve()
         index = self.workspace / "data" / "qdrant"
         if index.is_symlink() or (index.exists() and index.resolve().parent != data):
             raise RuntimeError(f"{index} is not the instance's own Qdrant folder; not removing it")
         self.vellum("sleep", self.name, timeout=300)
+        if self.qdrant_running():
+            raise RuntimeError(
+                f"{self.name}: Qdrant still runs after sleep; not removing its index"
+            )
         if index.exists():
-            shutil.rmtree(index)
+            for child in index.iterdir():
+                if child.name == "bin":
+                    continue
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+        with sqlite3.connect(self.db()) as con:
+            con.execute("DELETE FROM memory_checkpoints WHERE key LIKE 'lexical:messages:%'")
         self.vellum("wake", self.name, timeout=900)
         self.wait_healthy()
         self.restart_memory_worker()
+        deadline = time.time() + 120
+        while not self.qdrant_running():
+            if time.time() > deadline:
+                raise RuntimeError(f"{self.name}: Qdrant did not start after the index reset")
+            time.sleep(2)
         self.wait_memory_idle(idle_timeout_s)
         self.rebuild_memory_index()
+
+    def qdrant_running(self) -> bool:
+        """Whether the Qdrant process in `<workspace>/data/qdrant/qdrant.pid` is alive."""
+        try:
+            pid = int((self.workspace / "data" / "qdrant" / "qdrant.pid").read_text().strip())
+            os.kill(pid, 0)
+        except (OSError, ValueError):
+            return False
+        return True
 
     def wait_memory_idle(self, timeout_s: float = 900) -> None:
         """Wait until no memory job is running or due (re-embedding after an index reset)."""
