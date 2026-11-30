@@ -52,3 +52,5 @@ S
 
 ## Outcome
 Built as designed. `scrub_error` is public in `driver.py`; `_send_one` returns `(record, stop)`. Open questions resolved with the defaults above (always stop on timeout; retry-errors split to #90).
+
+- Review follow-ups (scrub_error edge cases, a stop signal for Vellum trace timeouts) are in #92; retrying error turns on resume is #90. Run dirs written by main resume and rescore on this head (checked by hand in review).
