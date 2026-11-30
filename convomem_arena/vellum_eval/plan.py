@@ -59,6 +59,9 @@ class EvalPlan(BaseModel):
     seed: int
     questions: list[PlannedQuestion]
     history: list[PlannedConversation]
+    # Evidence conversation ids that repeat across questions with different messages; only the
+    # first copy is kept in `history`.
+    conflicting_ids: list[str] = []
 
 
 def persona_role(persona_file: str) -> str:
@@ -97,7 +100,8 @@ def build_plan(
     rng = random.Random(f"{seed}:{persona_file}")
     questions: list[PlannedQuestion] = []
     evidence: list[list[Conversation]] = []
-    seen: set[str] = set()
+    seen: dict[str, Conversation] = {}
+    conflicting: list[str] = []
     for category in categories or list(CATEGORIES):
         _, available = CATEGORIES[category]
         counts = [n for n in available if n <= max_evidence]
@@ -107,7 +111,8 @@ def build_plan(
             convs = [parse_conversation(c) for c in raw["conversations"]]
             # Conversation ids repeat across questions; keep one copy.
             fresh = [c for c in convs if c.id not in seen]
-            seen.update(c.id for c in fresh)
+            conflicting += [c.id for c in convs if c.id in seen and seen[c.id] != c]
+            seen.update((c.id, c) for c in fresh)
             evidence.append(fresh)
             questions.append(
                 PlannedQuestion(
@@ -151,6 +156,7 @@ def build_plan(
         seed=seed,
         questions=questions,
         history=history,
+        conflicting_ids=list(dict.fromkeys(conflicting)),
     )
 
 

@@ -22,6 +22,9 @@ convomem-arena/
 │   ├── judge_check/            # judge robustness checker: variants, perturbation generator, runner, report
 │   ├── data_check/             # data quality checker: deterministic checks on sampled raw items
 │   ├── text.py                 # shared word / key-term helpers for the checkers
+│   ├── replay/                 # replay a persona's user turns through an assistant (concepts/replay.md)
+│   │   ├── stream.py           # persona → ordered user turns with stable ids and evidence labels
+│   │   └── cli.py              # `python -m convomem_arena.replay`
 │   └── servers/
 │       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module
 └── tests/
