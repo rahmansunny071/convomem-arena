@@ -15,6 +15,7 @@ from convomem_arena.replay.driver import (
     TurnError,
     TurnResult,
     replay,
+    scrub_error,
     select_turns,
 )
 from convomem_arena.replay.stream import load_stream
@@ -134,6 +135,62 @@ def test_timeout_is_an_error_and_not_retried(stream, tmp_path):
     assert harness.seen == [stream.turns[0].id]
 
 
+def test_timeout_stops_the_run_and_resume_continues(stream, tmp_path):
+    class SlowFirst(ScriptedHarness):
+        async def send(self, turn):
+            if turn.id == stream.turns[0].id:
+                self.seen.append(turn.id)
+                await asyncio.sleep(1)
+            return await super().send(turn)
+
+    harness = SlowFirst()
+    summary = run(harness, stream, tmp_path / "r", timeout=0.01)
+    assert summary.stopped_early and summary.errors == 1 and summary.sent == 1
+    assert harness.seen == [stream.turns[0].id]
+    assert not (tmp_path / "r" / "probes.jsonl").exists()
+    resumed = ScriptedHarness()
+    summary = run(resumed, stream, tmp_path / "r", resume=True)
+    assert resumed.seen == [t.id for t in stream.turns[1:]] and not summary.stopped_early
+
+
+def test_a_harness_timeout_is_not_the_drivers_timeout(stream, tmp_path):
+    first = stream.turns[0].id
+    harness = ScriptedHarness({first: TimeoutError("socket read")})
+    summary = run(harness, stream, tmp_path / "r", timeout=60)
+    record = next(RunDir(tmp_path / "r").records())
+    assert record.status == "error" and "timed out after" not in record.error
+    assert "socket read" in record.error
+    assert not summary.stopped_early and summary.sent == len(stream.turns)
+
+
+def test_an_invalid_harness_status_is_an_error(stream, tmp_path):
+    first = stream.turns[0].id
+    harness = ScriptedHarness({first: TurnResult("hm", status="error")})  # type: ignore[arg-type]
+    summary = run(harness, stream, tmp_path / "r")
+    record = next(RunDir(tmp_path / "r").records())
+    assert record.status == "error" and "invalid status 'error'" in record.error
+    assert record.reply == "hm" and summary.errors == 1 and summary.sent == len(stream.turns)
+
+
+def test_scrub_error_removes_credentials():
+    text = (
+        "GET https://user:hunter2@host.example/v1?api_key=abc123&x=1 failed; "
+        "Authorization: Bearer tok.en-1 and Basic dXNlcjpwdw=="
+    )
+    out = scrub_error(text)
+    for secret in ("hunter2", "abc123", "x=1", "tok.en-1", "dXNlcjpwdw"):
+        assert secret not in out
+    assert "host.example/v1?api_key=[redacted]&x=[redacted]" in out
+    assert scrub_error("connection refused") == "connection refused"
+
+
+def test_error_text_is_scrubbed_in_the_trace(stream, tmp_path):
+    first = stream.turns[0].id
+    harness = ScriptedHarness({first: TurnError("bad https://h.example/p?token=sekret")})
+    run(harness, stream, tmp_path / "r")
+    assert "sekret" not in next(RunDir(tmp_path / "r").records()).error
+
+
 def test_resume_continues_after_a_crash(stream, tmp_path):
     crash_at = stream.turns[2].id
 
@@ -208,6 +265,25 @@ def test_cli_run_smoke_and_resume(tmp_path, capsys):
     cli.main([*base, "--harness", "echo", "--smoke", "--max-turns", "1", "--run-dir", str(out),
               "--resume"])  # fmt: skip
     assert json.loads(capsys.readouterr().out)["already_recorded"] == 2
+
+
+class ErroringHarness(ScriptedHarness):
+    name = "erroring"
+
+    async def send(self, turn):
+        raise TurnError("boom")
+
+
+def test_cli_exits_1_after_errors(tmp_path, capsys):
+    argv = ["run", "--persona", "me", "--local-root", str(FIXTURE), "--history-size", "6",
+            "--max-turns", "1", "--out", str(tmp_path)]  # fmt: skip
+    with pytest.raises(SystemExit) as err:
+        cli.main([*argv, "--harness", f"{__name__}:ErroringHarness"])
+    assert err.value.code == 1
+    assert json.loads(capsys.readouterr().out)["errors"] == 1
+    cli.main(
+        [*argv[:-1], str(tmp_path / "clean"), "--harness", "echo"]
+    )  # a clean run returns normally
 
 
 def test_cli_default_out_and_harness_by_import_path(tmp_path, capsys):

@@ -257,6 +257,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     except ValueError as err:
         raise SystemExit(str(err)) from None
     print(json.dumps(summary.as_dict(), indent=1))
+    if summary.errors:
+        raise SystemExit(1)
 
 
 def cmd_check_endpoint(args: argparse.Namespace) -> None:

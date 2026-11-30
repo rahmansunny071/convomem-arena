@@ -56,11 +56,17 @@ own: they are neither errors nor "no memory call".
 |---|---|---|
 | The harness raises `TransportError` (could not reach the assistant) | `error` after the last retry | up to `--retries` times, with a growing pause |
 | A `TransportError` whose partial result already wrote memory (a write event, or a write, update or delete call) | `error` ("not retried: it wrote memory") | never: a retry could store the fact twice |
-| The turn takes longer than `--timeout` seconds | `error` ("timed out") | never: the assistant may still be working on it |
+| The turn takes longer than `--timeout` seconds | `error` ("timed out"), and the run stops | never: the assistant may still be working on it, so sending the next turn would break the order; `--resume` continues after it |
+| The harness raises its own `TimeoutError` (for example a socket timeout) | `error` ("harness raised TimeoutError") | no |
 | The harness raises `TurnError` | `error` | no |
+| The harness returns a `status` other than `completed` or `suspended` | `error` ("invalid status") | no |
 | Any other exception | nothing; the run stops | resume it |
 
-After an `error` turn the run goes on, unless `--fail-fast` is set.
+After an `error` turn the run goes on, unless `--fail-fast` is set or the turn timed out. Error
+text is scrubbed before it is recorded: `user:password@` in a URL, query-string values and
+`Bearer`/`Basic` tokens become `[redacted]`. `run` prints its summary and then exits 1 if any turn
+of that invocation was an `error` (so also after `--fail-fast` or a timeout), 0 otherwise. A run
+stopped early is not probed.
 
 ### Resume
 
@@ -272,7 +278,7 @@ class MyHarness:
 Run it with `--harness mypackage.module:MyHarness --harness-opt base_url=http://127.0.0.1:9000`.
 Options are passed to the constructor as strings; `config.json` records their names, never their
 values. Report what the assistant did, without judging it: set `declined=True` on a call where the
-assistant chose not to save, return `status="suspended"` when it paused for the user, and raise
+assistant chose not to save, return `status="suspended"` when it paused for the user (`status` must be `completed` or `suspended`), and raise
 `TransportError(message, partial)` only when the turn was **not delivered** (with `partial`
 holding anything already observed): a retry sends the user turn again. The driver never decides what a memory call means; the metrics do.
 
