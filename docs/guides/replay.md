@@ -100,8 +100,10 @@ model provider you configured; the harness adds no model calls of its own.
   key and never restores over the memory built so far.
 - **Each turn.** `vellum message` on that key, then the finished turn's MLflow trace (the reply is
   on its root span). Memory calls come from its tool spans (`remember` is a write, `recall` a
-  search, any other tool `other`); injections are the concept pages memory v3 chose for the turn
-  (`memory.v3.retrieve` span: page slugs, each once, characters, a hash of their text; the
+  search, `delete_memory_page` a delete; other tools are not recorded; a tool input clipped by
+  tracing is kept as its raw text); injections are the concept pages memory v3 chose for the turn
+  (`memory.v3.retrieve` span: `page:<slug>` ids, the same ids the writes use, each once, characters
+  and a hash of the page text as the turn read it, that is, before the turn; the
   capability pages it also chooses, such as skills and CLI docs, are not memory and are only
   counted, in `notes.non_memory_pages_chosen`); a turn with an
   `ask_question` call is `suspended`.
@@ -113,7 +115,12 @@ model provider you configured; the harness adds no model calls of its own.
 - **Writes.** New buffer entries and new, changed or deleted concept pages since the previous
   turn, attributed to the turn in which they first appear. A write that lands while a turn settles
   counts for that turn; one that lands after the cap counts for the next, which the windowed
-  metrics match.
+  metrics match. The memory state after each turn is saved to `work/vellum_state.json` in the run
+  directory, so a resumed run attributes writes made since a crash to its first turn.
+- **Failures.** A turn whose `vellum message` command times out, or whose MLflow trace can't be
+  read, is recorded as an error and not retried (the message may have been delivered, and a retry
+  would send it twice); a message the instance rejects is an undelivered message and is retried.
+  `--harness-opt` is not accepted with `--harness vellum`.
 - `config.json` records the instance name, the Vellum source commit, the baseline file name, the
   settle cap and `retrospective_every: null` (no extra retrospective runs).
 

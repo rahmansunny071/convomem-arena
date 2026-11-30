@@ -349,7 +349,7 @@ class VellumInstance:
             "message", self.name, "--conversation-key", conversation_key, question, timeout=300
         )
         m = re.search(r"id:\s*([0-9a-f-]{36})", out)
-        if not m:
+        if not m or re.search(r"message rejected", out, re.IGNORECASE):
             raise RuntimeError(f"message not accepted: {out[-300:]}")
         return m.group(1)
 
