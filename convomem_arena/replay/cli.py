@@ -6,14 +6,20 @@ import argparse
 import asyncio
 import importlib
 import json
+import os
+import sys
 import time
 from pathlib import Path
 
 from convomem_arena.data import HubSource, LocalSource, Source
+from convomem_arena.judge_client import JudgeEndpoint
+from convomem_arena.replay.backends import get_backend, list_backends
+from convomem_arena.replay.backends.policies import ORACLE_POLICIES, POLICIES, get_policy
+from convomem_arena.replay.backends.retrieval import MODES
 from convomem_arena.replay.driver import EchoHarness, Harness, replay
 from convomem_arena.replay.rescore import rescore
 from convomem_arena.replay.stream import Stream, load_stream, persona_stem
-from convomem_arena.replay.trace import Component, RunConfig, RunDirError
+from convomem_arena.replay.trace import Component, RunConfig, RunDirError, endpoint_host
 from convomem_arena.vellum_eval.run import arena_version, parse_categories, pick_persona
 
 HARNESSES = {"echo": EchoHarness}
@@ -102,11 +108,80 @@ def vellum_harness(args: argparse.Namespace) -> Harness:
     return VellumHarness(instance, baseline=args.baseline, settle_s=args.settle_s)
 
 
+MEMORY_FLAGS = {
+    "backend": "--backend",
+    "backend_opt": "--backend-opt",
+    "write_policy": "--write-policy",
+    "retrieval": "--retrieval",
+    "top_k": "--top-k",
+    "char_budget": "--char-budget",
+    "chat_base_url": "--chat-base-url",
+    "chat_model": "--chat-model",
+    "chat_api_key_var": "--chat-api-key-var",
+}
+
+
+def memory_harness(args: argparse.Namespace) -> Harness:
+    from convomem_arena.replay.harnesses.memory import EndpointChat, MemoryAugmentedHarness
+
+    if not args.backend:
+        raise SystemExit(f"--harness memory needs --backend (known: {', '.join(list_backends())})")
+    if args.harness_opt:
+        raise SystemExit("--harness memory takes --backend-opt, not --harness-opt")
+    if args.chat_api_key_var and args.chat_api_key_var not in os.environ:
+        raise SystemExit(f"--chat-api-key-var: {args.chat_api_key_var} is not set")
+    try:
+        backend = get_backend(args.backend, **parse_options(args.backend_opt))
+        policy = get_policy(args.write_policy or "every_turn")
+    except (KeyError, TypeError) as err:
+        raise SystemExit(str(err.args[0] if err.args else err)) from None
+    endpoint = JudgeEndpoint(
+        **{
+            k: v
+            for k, v in {
+                "base_url": args.chat_base_url,
+                "model": args.chat_model,
+                "api_key_var": args.chat_api_key_var,
+            }.items()
+            if v
+        }
+    )
+    return MemoryAugmentedHarness(
+        EndpointChat(endpoint),
+        backend,
+        policy,
+        args.retrieval or "topk",
+        k=args.top_k if args.top_k is not None else 5,
+        char_budget=args.char_budget,
+    )
+
+
 def cmd_run(args: argparse.Namespace) -> None:
     stream = stream_from_args(args)
     options = parse_options(args.harness_opt)
+    memory_extra: dict = {}
+    if args.harness != "memory":
+        stray = [flag for dest, flag in MEMORY_FLAGS.items() if getattr(args, dest)]
+        if stray:
+            raise SystemExit(f"{', '.join(stray)} only apply to --harness memory")
     if args.harness == "vellum":
         harness = vellum_harness(args)
+    elif args.harness == "memory":
+        harness = memory_harness(args)
+        oracle = harness.policy.name in ORACLE_POLICIES
+        if oracle:
+            print(
+                f"warning: --write-policy {harness.policy.name} is an oracle: it writes only on "
+                "evidence turns, so its scores are not rankable",
+                file=sys.stderr,
+            )
+        memory_extra = {
+            "backend": Component(name=harness.backend.name, version=harness.backend.version),
+            "write_policy": harness.policy.name,
+            "retrieval_mode": harness.retrieval,
+            "model_endpoint_host": endpoint_host(harness.chat_model.endpoint.base_url),
+            "api_key_env": harness.chat_model.endpoint.api_key_var,
+        }
     else:
         harness = make_harness(args.harness, options)
     describe = getattr(harness, "describe", None)
@@ -123,10 +198,16 @@ def cmd_run(args: argparse.Namespace) -> None:
         stream_hash=stream.stream_hash,
         dataset_revision=stream.dataset_revision,
         convomem_arena_version=arena_version(),
+        **memory_extra,
         smoke=args.smoke,
         max_turns=max_turns,
         options={
             "harness": sorted(options),
+            **(
+                {"backend": sorted(parse_options(args.backend_opt)), "oracle": oracle}
+                if args.harness == "memory"
+                else {}
+            ),
             "timeout_s": args.timeout,
             "retries": args.retries,
             **({"harness_info": describe()} if describe else {}),
@@ -190,6 +271,18 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--timeout", type=float, default=600.0, help="seconds per turn")
     run.add_argument("--retries", type=int, default=2, help="retries after a transport error")
     run.add_argument("--fail-fast", action="store_true", help="stop at the first failed turn")
+    memory = run.add_argument_group("--harness memory")
+    memory.add_argument("--backend", help=f"memory backend (known: {', '.join(list_backends())})")
+    memory.add_argument(
+        "--backend-opt", action="append", metavar="KEY=VALUE", help="backend option (repeatable)"
+    )
+    memory.add_argument("--write-policy", choices=sorted(POLICIES), help="default every_turn")
+    memory.add_argument("--retrieval", choices=MODES, help="default topk")
+    memory.add_argument("--top-k", type=int, help="hits injected per turn with topk (default 5)")
+    memory.add_argument("--char-budget", type=int, help="inject_all: newest items up to N chars")
+    memory.add_argument("--chat-base-url", help="OpenAI-compatible endpoint (default: Ollama)")
+    memory.add_argument("--chat-model", help="chat model name")
+    memory.add_argument("--chat-api-key-var", help="name of the environment variable with a key")
     vellum = run.add_argument_group("--harness vellum")
     vellum.add_argument("--instance", help="dedicated, freshly hatched Vellum test instance")
     vellum.add_argument("--vellum-source", help="vellum-assistant checkout (cli/, assistant/)")

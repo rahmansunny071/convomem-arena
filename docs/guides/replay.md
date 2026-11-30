@@ -18,6 +18,11 @@ python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
     [--timeout 600] [--retries 2] [--fail-fast]
 ```
 
+`--harness memory` wraps a plain chat model with a memory backend and adds its own flags
+(`--backend`, `--backend-opt`, `--write-policy`, `--retrieval`, `--top-k`, `--char-budget`,
+`--chat-base-url`, `--chat-model`, `--chat-api-key-var`); see [Memory backends](#memory-backends).
+Those flags with any other harness are an error.
+
 - Turns are sent **strictly in order**, each only after the previous one ended, into **one
   continuous thread**: the harness is started once per call and never opens a new thread
   mid-persona. (A timed-out turn is the exception: the next turn is sent although the assistant
@@ -108,6 +113,65 @@ model provider you configured; the harness adds no model calls of its own.
 
 Vellum has no explicit "declined to save" signal in its traces, so `declined_saves` stays 0 for
 this harness.
+
+## Memory backends
+
+`--harness memory` compares memory systems on the same plain chat model. The chat model is any
+OpenAI-compatible endpoint (`--chat-base-url`, `--chat-model`; `--chat-api-key-var` names the
+environment variable that holds a key, which must be set before the run starts). The backend is
+what differs:
+
+```bash
+python -m convomem_arena.replay run --persona Financial_Advisor --split dev \
+    --harness memory --backend bm25 --write-policy every_turn --retrieval topk --top-k 5
+```
+
+Per turn the harness retrieves from the backend, puts the memory and the current user message in
+one prompt (the model never sees the earlier thread, or memory would not be what is measured),
+asks the chat model, then lets the write policy decide whether the backend gets `update`.
+
+### The contract
+
+A backend (`convomem_arena.replay.backends.base.MemoryBackend`) has a `name`, a `version` and:
+
+| Method | Purpose |
+|---|---|
+| `reset(run)` | a fresh store for this rollout; keep all state in memory or under `run.workdir`, and take paths only from it. With `run.resumed` it reloads what it persisted there instead |
+| `update(turn, reply) -> list[WriteEvent]` | the write path; return what the store received (the item id and its text) |
+| `search(query, k) -> list[MemoryHit]` | the retrieval path, best first |
+| `snapshot() -> list[MemoryItem]` | everything stored, oldest first |
+
+Register one with `register_backend(name, factory)`; `get_backend(name, **options)` builds it
+(`--backend-opt KEY=VALUE`, repeatable; `config.json` records the option names only). The factory is
+called on first use, so a backend that needs an optional library imports it there and listing
+backends never imports one. The built-in `bm25` backend stores each user turn under the id
+`m-<turn id>` (a turn sent twice overwrites its own item) in `<run dir>/work/items.jsonl` and
+retrieves with BM25; it needs no model and nothing beyond the base install.
+
+### Write policies
+
+| `--write-policy` | `update` is called | Rankable |
+|---|---|---|
+| `every_turn` (default) | after every turn | yes |
+| `labelled_turns` | only after evidence turns | no: an **oracle** |
+
+`labelled_turns` writes exactly where a fact is, so its call and write scores are trivially high
+(call F1 of 1.0 says nothing). The run is flagged: `config.json` has `options.oracle: true`,
+`summary.json` has `oracle: true`, and the command prints a warning. Rankings leave oracle runs out.
+
+### Retrieval modes
+
+| `--retrieval` | Memory in the prompt |
+|---|---|
+| `topk` (default) | the `--top-k` best hits (default 5) for the turn's text, recorded as a `search` call |
+| `inject_all` | everything stored; with `--char-budget N`, the newest whole items that fit, in stored order |
+
+Every turn records one `Injection` (item ids in rank order for `topk`, empty when nothing was
+injected). The trace holds the stored item text in `WriteEvent.text` and the query in the `search`
+call, as the vellum harness does, so the write metrics can read them; an `Injection` holds ids, size
+and a hash only. All of it stays in the run directory, which is never committed. `config.json`
+records a hash of the prompt preamble in `options.harness_info.preamble_hash`, so runs made with a
+different preamble are not mistaken for the same harness.
 
 ## Write a harness
 
