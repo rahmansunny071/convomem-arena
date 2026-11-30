@@ -832,6 +832,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#the-run-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The run directory
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1518,6 +1529,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#the-run-directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The run directory
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1615,6 +1637,82 @@ since the turn ids would no longer say which copy was replayed.</p>
 </code></pre></div>
 <p>prints counts (turns, evidence turns, questions, unreplayable and unmatched evidence, the stream
 hash) as JSON, never conversation text.</p>
+<h2 id="the-run-directory">The run directory<a class="headerlink" href="#the-run-directory" title="Permanent link">&para;</a></h2>
+<p>A replay writes everything it observes into one run directory, <code>&lt;out&gt;/&lt;run_id&gt;/</code>, so every metric
+can be recomputed later without the assistant (<code>convomem_arena.replay.trace.RunDir</code>):</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config.json</code></td>
+<td><code>RunConfig</code>: schema version, harness and backend (name, version), write policy, retrieval mode, the model endpoint's host only (never a key; at most the <em>name</em> of the environment variable that holds one), the stream parameters, <code>stream_hash</code>, <code>dataset_revision</code>, the convomem-arena version, whether it was a smoke run</td>
+</tr>
+<tr>
+<td><code>manifest.jsonl</code></td>
+<td>the stream: a <code>stream</code> line (parameters, hash, unreplayable and unmatched evidence), one <code>turn</code> line per turn (id, position, evidence labels, text) and one <code>question</code> line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed</td>
+</tr>
+<tr>
+<td><code>traces.jsonl</code></td>
+<td>one <code>TurnRecord</code> per line, appended and flushed to disk after every turn</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>TurnRecord</code> holds:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>turn_id</code>, <code>position</code></td>
+<td>the turn, from the stream</td>
+</tr>
+<tr>
+<td><code>user_text_ref</code></td>
+<td>conversation id, message index and sha256 of the user text (the text is in the manifest)</td>
+</tr>
+<tr>
+<td><code>reply</code></td>
+<td>the assistant's reply</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>completed</code>, <code>suspended</code> (the assistant paused to ask the user something), <code>error</code> or <code>skipped</code></td>
+</tr>
+<tr>
+<td><code>suspended_reason</code></td>
+<td>why it paused, for a suspended turn</td>
+</tr>
+<tr>
+<td><code>memory_calls</code></td>
+<td>each memory or tool call: <code>kind</code> (<code>search</code>, <code>write</code>, <code>update</code>, <code>delete</code>, <code>other</code>), <code>tool</code>, what was searched or written, result ids, <code>declined</code> (the assistant chose not to save), <code>error</code></td>
+</tr>
+<tr>
+<td><code>writes</code></td>
+<td>what the store actually received (<code>op</code>, <code>item_id</code>, <code>text</code>)</td>
+</tr>
+<tr>
+<td><code>injections</code></td>
+<td>memory placed in the model's context: item ids, size in characters, a hash of the text</td>
+</tr>
+<tr>
+<td><code>started_at</code>, <code>duration_s</code>, <code>error</code></td>
+<td>timing, and the error of an <code>error</code> turn</td>
+</tr>
+</tbody>
+</table>
+<p>Reading rules: an unterminated last line of <code>traces.jsonl</code> (a crash in the middle of a write) is
+skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id
+that appears twice. Fields a later version adds are ignored, but an unknown <code>schema_version</code> is an
+error.</p>
 
 
 
