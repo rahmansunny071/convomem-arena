@@ -1735,6 +1735,10 @@ can be recomputed later without the assistant (<code>convomem_arena.replay.trace
 <td><code>started_at</code>, <code>duration_s</code>, <code>error</code></td>
 <td>timing, and the error of an <code>error</code> turn</td>
 </tr>
+<tr>
+<td><code>notes</code></td>
+<td>harness-specific observations without text, for example Vellum's <code>trace_id</code> and <code>settle_timed_out</code></td>
+</tr>
 </tbody>
 </table>
 <p>Reading rules: an unterminated last line of <code>traces.jsonl</code> (a crash in the middle of a write) is
