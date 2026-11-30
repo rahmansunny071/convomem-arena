@@ -16,7 +16,8 @@ import asyncio
 import hashlib
 import json
 import urllib.error
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import ExitStack
 from typing import Protocol
 
 from convomem_arena.judge_client import JudgeEndpoint, chat
@@ -24,6 +25,12 @@ from convomem_arena.replay.backends.base import MemoryBackend
 from convomem_arena.replay.backends.policies import WritePolicy
 from convomem_arena.replay.backends.retrieval import inject_all, topk
 from convomem_arena.replay.driver import RunContext, TransportError, TurnError, TurnResult
+from convomem_arena.replay.guards import (
+    assert_allowed_endpoint,
+    assert_telemetry_off,
+    force_telemetry_off,
+    redirect_home,
+)
 from convomem_arena.replay.stream import Turn
 from convomem_arena.replay.trace import MemoryCall
 
@@ -48,11 +55,16 @@ class EndpointChat:
         self,
         endpoint: JudgeEndpoint,
         chat_fn: Callable[[JudgeEndpoint, str], str] = chat,
+        allow_hosts: Iterable[str] = (),
     ) -> None:
+        self.allow_hosts = tuple(allow_hosts)
+        assert_allowed_endpoint(endpoint.base_url, self.allow_hosts)
         self.endpoint = endpoint
         self.chat_fn = chat_fn
 
     async def reply(self, prompt: str) -> str:
+        # outside the try below: a refusal is a GuardError, never a retried TransportError
+        assert_allowed_endpoint(self.endpoint.base_url, self.allow_hosts)
         try:
             return await asyncio.to_thread(self.chat_fn, self.endpoint, prompt)
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as err:
@@ -87,6 +99,7 @@ class MemoryAugmentedHarness:
         self.retrieval = retrieval
         self.k = k
         self.char_budget = char_budget
+        self._home = ExitStack()
 
     def describe(self) -> dict:
         """What `config.json` records about this harness (no secrets, no text)."""
@@ -101,7 +114,14 @@ class MemoryAugmentedHarness:
         return self.backend
 
     async def start(self, run: RunContext) -> None:
-        self.backend.reset(run)
+        force_telemetry_off()
+        try:
+            self._home.enter_context(redirect_home(run.workdir))
+            self.backend.reset(run)
+            assert_telemetry_off()
+        except BaseException:
+            self._home.close()
+            raise
 
     async def send(self, turn: Turn) -> TurnResult:
         if self.retrieval == "topk":
@@ -131,4 +151,4 @@ class MemoryAugmentedHarness:
         return result
 
     async def close(self) -> None:
-        return None
+        self._home.close()

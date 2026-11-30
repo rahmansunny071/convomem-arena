@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
+from convomem_arena.replay.guards import check_fresh_workdir, rollout_workdir
 from convomem_arena.replay.stream import Stream, Turn
 from convomem_arena.replay.trace import (
     Injection,
@@ -247,11 +248,12 @@ async def replay(
         _check_resumable(run.config(), config)
         run.check_stream(stream)
     else:
+        if not (path / "config.json").exists():
+            check_fresh_workdir(path)
         run = RunDir.create(path, config, stream)
     done = run.recorded_ids()
     summary = ReplaySummary(run_dir=path)
-    workdir = path / "work"
-    workdir.mkdir(exist_ok=True)
+    workdir = rollout_workdir(path, resume)
     context = RunContext(
         config.run_id, path, workdir, stream, config, resumed=resume, already_recorded=len(done)
     )

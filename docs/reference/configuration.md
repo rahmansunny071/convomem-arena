@@ -63,3 +63,14 @@ type = "subprocess"
 ```
 
 `vf-validate` nests the same settings under `[taskset]` / `[taskset.task]` (its flags are `--taskset.*`) and takes the runtime as `--runtime.type`.
+
+## Replay safety
+
+Flags and environment variables of `python -m convomem_arena.replay` that keep conversation text on
+this machine (see [Replay a persona](../guides/replay.md#safety-and-privacy)).
+
+| Setting | Meaning |
+|---|---|
+| `run --allow-host HOST` | `--harness memory` only, repeatable. Allow a non-loopback model or embedding host. Recorded in `config.json` `options.allow_hosts`. Without it, only loopback endpoints are accepted |
+| `check-endpoint --base-url URL --model NAME [--api-key-var VAR] [--allow-host HOST]` | Check that the endpoint honours a forced `tool_choice`; exit code 1 when it does not |
+| `MEM0_TELEMETRY=False`, `ANONYMIZED_TELEMETRY=False`, `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false`, `DO_NOT_TRACK=1` | Set by replay before any optional library is imported, overriding the environment, and checked again after the backend's setup. A backend that turns one on is refused. `config.json` records `options.telemetry: "off"` |
