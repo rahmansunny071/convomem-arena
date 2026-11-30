@@ -149,3 +149,50 @@ for "live" misses, while a memory that happens to share common words with a fact
 Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
 `labels_excluded_unreplayable` and `labels_unmatched_evidence` count over the whole stream, the
 other counts over the replayed turns. `error` and `skipped` turns count as replayed.
+
+## Rescore
+
+```bash
+python -m convomem_arena.replay rescore --run-dir DIR [--window 2] [--coverage 0.6] \
+    [--judge-model NAME] [--no-judges] [--cache-dir DIR]
+```
+
+recomputes every metric from the files of a run, **without the harness**, and writes
+`metrics.json` and `summary.json` into `DIR`. `DIR` is one run directory, or a folder whose
+sub-folders are run directories (one per persona) made with the same harness, backend, write
+policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
+`stream_hash`, never changes `traces.jsonl`, and refuses to overwrite a `metrics.json` written for
+other runs. Change `--window` or `--coverage` and run it again: the traces stay as they are.
+
+With no judge metrics (none exist yet) or with `--no-judges`, rescore makes no network calls and
+the same inputs give a byte-identical `metrics.json`.
+
+`metrics.json` holds, per persona, every metric and the per-turn match table. Metrics are
+registered with `convomem_arena.replay.rescore.register_metric(name, fn, pool=..., needs_judge=...,
+provisional=..., headline=[...])`, so a new metric needs no change to rescore.
+
+### summary.json
+
+Aggregates only, never text (schema 1):
+
+| Field | Meaning |
+|---|---|
+| `harness`, `backend`, `write_policy`, `retrieval_mode` | what was run |
+| `oracle` | `true` for the `labelled_turns` write policy, which writes only on turns known to hold facts: its call scores are trivially high, so it is never ranked |
+| `smoke` | any of the runs was a smoke run |
+| `window`, `min_coverage` | the matching parameters |
+| `judge_models` | judge models used, if any |
+| `counts` | personas, replayed turns, evidence turns, suspended and error turns |
+| `macro` | per-persona mean of every ratio; personas where it is `null` are skipped and counted in `macro_skipped_personas` |
+| `pooled` | the same ratios computed over all personas together (sum of numerators over sum of denominators) |
+| `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
+| `provisional` | metrics whose judge prompt hasn't passed the robustness bar |
+| `convomem_arena_version` | the version that computed it |
+
+### Verdict cache
+
+Judge metrics (later issues) keep their verdicts in `<run-dir>/verdicts/` (or `--cache-dir`),
+keyed by the sha256 of the prompt version, the judge model, the item id and the rendered prompt
+(`convomem_arena.replay.cache.VerdictCache`). A hit is reused; an error (transport, parse,
+timeout) is never cached, so a re-run judges only what failed. Entries are written atomically, and
+a corrupt one is judged again.
