@@ -6,9 +6,12 @@ the Hugging Face Hub.
 
 import json
 import os
+import sqlite3
 import time
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 import convomem_arena.vellum_eval.instance as instance_module
 from convomem_arena.data import EVIDENCE_ROOT, FILLER_ROOT
@@ -317,3 +320,139 @@ def test_restore_restarts_the_memory_worker(monkeypatch):
     monkeypatch.setattr(inst, "assistant", lambda *a, **kw: calls.append(a) or "")
     inst.rebuild_memory_index()
     assert calls == [("memory", "v3", "rebuild-index")]
+
+
+def _reset_instance(monkeypatch, tmp_path, qdrant_states):
+    inst = VellumInstance("a", Path("/src"))
+    ws = tmp_path / "ws"
+    q = ws / "data" / "qdrant"
+    (q / "collections").mkdir(parents=True)
+    (q / "bin").mkdir()
+    (q / "bin" / "qdrant").write_text("binary")
+    (q / "qdrant.pid").write_text("1")
+    (ws / "memory").mkdir()
+    (ws / "data" / "db").mkdir()
+    with sqlite3.connect(ws / "data" / "db" / "assistant.db") as con:
+        con.execute("CREATE TABLE memory_checkpoints (key TEXT PRIMARY KEY, value TEXT)")
+        con.executemany(
+            "INSERT INTO memory_checkpoints VALUES (?, ?)",
+            [
+                ("lexical:messages:backfill_complete", "1"),
+                ("lexical:messages:last_id", "m"),
+                ("step:other", "1"),
+            ],
+        )
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: ws))
+    calls = []
+
+    def vellum(*a, **kw):
+        calls.append(("vellum", a[0], (q / "collections").exists()))
+        return ""
+
+    states = iter(qdrant_states)
+    monkeypatch.setattr(inst, "vellum", vellum)
+    monkeypatch.setattr(inst, "qdrant_running", lambda: next(states))
+    monkeypatch.setattr(inst, "wait_healthy", lambda: calls.append(("healthy",)))
+    monkeypatch.setattr(inst, "restart_memory_worker", lambda: calls.append(("worker",)))
+    jobs = iter([2, 0])
+    monkeypatch.setattr(inst, "pending_memory_jobs", lambda: next(jobs))
+    monkeypatch.setattr(time, "sleep", lambda s: calls.append(("wait",)))
+    monkeypatch.setattr(inst, "rebuild_memory_index", lambda: calls.append(("rebuild",)))
+    return inst, ws, calls
+
+
+def test_reset_vector_index_order_and_removal(monkeypatch, tmp_path):
+    inst, ws, calls = _reset_instance(monkeypatch, tmp_path, [False, False, True])
+    inst.reset_vector_index()
+    assert calls == [
+        ("vellum", "sleep", True),
+        ("vellum", "wake", False),  # removed while the instance was stopped
+        ("healthy",),
+        ("worker",),
+        ("wait",),  # Qdrant not up yet
+        ("wait",),  # one memory job pending
+        ("rebuild",),
+    ]
+    q = ws / "data" / "qdrant"
+    assert (ws / "memory").is_dir() and (q / "bin" / "qdrant").read_text() == "binary"
+    assert not (q / "qdrant.pid").exists()
+    with sqlite3.connect(ws / "data" / "db" / "assistant.db") as con:
+        keys = [k for (k,) in con.execute("SELECT key FROM memory_checkpoints")]
+    assert keys == ["step:other"]  # the lexical backfill re-runs on start
+
+
+def test_reset_vector_index_refuses_a_live_qdrant_and_a_dead_one(monkeypatch, tmp_path):
+    inst, ws, _calls = _reset_instance(monkeypatch, tmp_path / "a", [True])
+    with pytest.raises(RuntimeError, match="still runs"):
+        inst.reset_vector_index()
+    assert (ws / "data" / "qdrant" / "collections").is_dir()
+    inst, ws, _calls = _reset_instance(monkeypatch, tmp_path / "b", [False] * 100)
+    t = iter(range(0, 10_000, 100))
+    monkeypatch.setattr(time, "time", lambda: next(t))
+    with pytest.raises(RuntimeError, match="did not start"):
+        inst.reset_vector_index()
+
+
+def test_qdrant_running_reads_the_pid_file(monkeypatch, tmp_path):
+    inst = VellumInstance("a", Path("/src"))
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: tmp_path))
+    assert not inst.qdrant_running()
+    (tmp_path / "data" / "qdrant").mkdir(parents=True)
+    (tmp_path / "data" / "qdrant" / "qdrant.pid").write_text(str(os.getpid()))
+    assert inst.qdrant_running()
+
+
+def test_reset_vector_index_refuses_a_symlinked_index(monkeypatch, tmp_path):
+    inst = VellumInstance("a", Path("/src"))
+    ws = tmp_path / "ws"
+    (ws / "data").mkdir(parents=True)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (ws / "data" / "qdrant").symlink_to(other)
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: ws))
+    monkeypatch.setattr(inst, "vellum", lambda *a, **kw: pytest.fail("must not stop the instance"))
+    with pytest.raises(RuntimeError, match="not the instance's own"):
+        inst.reset_vector_index()
+    assert other.is_dir()
+
+
+class _BuildInstance:
+    workspace = Path("/nonexistent-ws")
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        def record(*a, **kw):
+            self.calls.append(name)
+            return {
+                "import_history": {},
+                "conversation_id_for_key": "c1",
+                "run_retrospective_sweep": {"wanted": 1, "done": 1},
+                "consolidate": {},
+                "concept_pages": {},
+                "backup": Path("/x.vbundle"),
+            }.get(name)
+
+        return record
+
+
+def test_build_resets_the_index_after_restore_and_before_retrospectives(tmp_path):
+    from convomem_arena.vellum_eval.run import stage_build
+
+    plan = build_plan(PERSONA, per_category=1, history_size=4, seed=0, source=FakeSource())
+    args = SimpleNamespace(reuse_snapshot=False, baseline="/b.vbundle", no_snapshot=False)
+    inst = _BuildInstance()
+    build = stage_build(inst, plan, tmp_path / "run", args)
+    order = [c for c in inst.calls if c != "config_set"]
+    assert order[:3] == ["restore", "reset_vector_index", "import_history"]
+    assert order.index("reset_vector_index") < order.index("run_retrospective_sweep")
+    assert build["vector_index"] == "reset"
+    snap = tmp_path / "snapshots"
+    snap.mkdir()
+    name = f"{PERSONA.removesuffix('.json')}-s0-h{len(plan.history)}.vbundle"
+    (snap / name).write_text("x")
+    inst = _BuildInstance()
+    args.reuse_snapshot = True
+    assert stage_build(inst, plan, tmp_path / "run", args)["vector_index"] == "reset"
+    assert inst.calls[:2] == ["restore", "reset_vector_index"]

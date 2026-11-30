@@ -208,10 +208,14 @@ def stage_build(
     )
     if args.reuse_snapshot and snapshot.exists():
         inst.restore(snapshot)
+        inst.reset_vector_index()
         overlay.apply(inst)
-        return {"reused_snapshot": str(snapshot)}
+        return {"reused_snapshot": str(snapshot), "vector_index": "reset"}
     if args.baseline:
         inst.restore(Path(args.baseline).expanduser())
+    # Every persona starts from an empty vector index: a restore keeps the live Qdrant, so vectors
+    # of a persona built before would otherwise still be searchable.
+    inst.reset_vector_index()
     # A restore wipes config and workspace files, so the candidate goes on after it and before
     # the history is imported: write-path keys then shape the memory that gets built.
     overlay.apply(inst)
@@ -241,6 +245,7 @@ def stage_build(
         "retrospectives": retros,
         "consolidation": consolidation,
         "concept_pages": len(pages),
+        "vector_index": "reset",
         "seconds": round(time.time() - t0),
     }
     if not args.no_snapshot:
