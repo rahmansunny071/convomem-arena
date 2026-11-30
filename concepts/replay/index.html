@@ -1716,7 +1716,7 @@ can be recomputed later without the assistant (<code>convomem_arena.replay.trace
 </tr>
 <tr>
 <td><code>manifest.jsonl</code></td>
-<td>the stream: a <code>stream</code> line (parameters, hash, unreplayable and unmatched evidence), one <code>turn</code> line per turn (id, position, evidence labels, text) and one <code>question</code> line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed</td>
+<td>the stream: a <code>stream</code> line (<code>schema_version</code>, parameters, hash, unreplayable and unmatched evidence), one <code>turn</code> line per turn (id, position, evidence labels, text) and one <code>question</code> line per planned question. Derived from ConvoMem rows: it stays in the run directory and is never committed</td>
 </tr>
 <tr>
 <td><code>traces.jsonl</code></td>
@@ -1787,6 +1787,13 @@ can be recomputed later without the assistant (<code>convomem_arena.replay.trace
 skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id
 that appears twice. Fields a later version adds are ignored, but an unknown <code>schema_version</code> is an
 error.</p>
+<p>Reading the manifest checks its <code>schema_version</code> (a manifest without one counts as version 1) and
+recomputes <code>stream_hash</code> from the turns, so an edited manifest is an error. <code>model_endpoint_host</code>
+must be <code>host</code> or <code>host:port</code> (an IPv6 host keeps its brackets); a URL, user info or path is
+rejected. <code>append</code> refuses a turn id that is not in the manifest's stream.</p>
+<p><code>create</code> writes the manifest and then the config, each atomically. A crash between the two leaves a
+manifest without a <code>config.json</code>; the directory does not count as a run, and creating it again
+overwrites that manifest.</p>
 <p>To run a replay, see <a href="../../guides/replay/">Replay a persona</a>.</p>
 
 
