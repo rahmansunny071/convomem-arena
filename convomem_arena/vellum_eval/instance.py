@@ -126,9 +126,56 @@ class VellumInstance:
         return path
 
     def restore(self, path: Path) -> None:
+        live = self._live_pid_files()
         self.vellum("restore", self.name, "--from", str(path.expanduser().resolve()), timeout=900)
+        self._repair_pid_files(live)
         self.wait_healthy()
         self.restart_memory_worker()
+
+    @staticmethod
+    def _pid_alive(text: str) -> bool:
+        try:
+            os.kill(int(text.strip()), 0)
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def _live_pid_files(self) -> dict[Path, str]:
+        """The workspace's top-level `*.pid` files that name a running process."""
+        if not self.workspace.is_dir():
+            return {}
+        out = {}
+        for f in self.workspace.glob("*.pid"):
+            try:
+                text = f.read_text()
+            except OSError:
+                continue
+            if self._pid_alive(text):
+                out[f] = text
+        return out
+
+    def _repair_pid_files(self, live: dict[Path, str]) -> None:
+        """Undo the `*.pid` files a restore copied from the bundle.
+
+        Bundles carry the PID files of the instance they were taken from, and `vellum restore`
+        writes them over the live ones. A stale `vellum.pid` makes the next `vellum sleep` miss
+        the running daemon (and its Qdrant), so the live files are put back and stale ones
+        without a live counterpart are removed.
+        """
+        if not self.workspace.is_dir():
+            return
+        for f in self.workspace.glob("*.pid"):
+            try:
+                text = f.read_text()
+            except OSError:
+                continue
+            if f in live and text != live[f]:
+                f.write_text(live[f])
+            elif f not in live and not self._pid_alive(text):
+                f.unlink()
+        for f, text in live.items():
+            if not f.exists():
+                f.write_text(text)
 
     def restart_memory_worker(self, timeout_s: float = 120) -> None:
         """Restart the background memory worker after a restore.

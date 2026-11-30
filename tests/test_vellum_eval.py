@@ -291,6 +291,28 @@ def test_cli_refuses_a_folder_without_core_benchmark(tmp_path):
         main(["--source", ".", "--instance", "x", "--local-root", str(tmp_path), "--list-personas"])
 
 
+def test_restore_puts_the_live_pid_files_back(monkeypatch, tmp_path):
+    inst = VellumInstance("a", Path("/src"))
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: tmp_path))
+    me = str(os.getpid())
+    (tmp_path / "vellum.pid").write_text(me)
+    (tmp_path / "worker.pid").write_text("999999999")  # already dead before the restore
+
+    def vellum(*a, **kw):
+        # The bundle's stale PID files land over the live ones.
+        (tmp_path / "vellum.pid").write_text("999999998")
+        (tmp_path / "monitoring.pid").write_text("999999997")
+        return ""
+
+    monkeypatch.setattr(inst, "vellum", vellum)
+    monkeypatch.setattr(inst, "wait_healthy", lambda: None)
+    monkeypatch.setattr(inst, "restart_memory_worker", lambda: None)
+    inst.restore(Path("/b/x.vbundle"))
+    assert (tmp_path / "vellum.pid").read_text() == me
+    assert not (tmp_path / "monitoring.pid").exists()
+    assert not (tmp_path / "worker.pid").exists()
+
+
 def test_restore_restarts_the_memory_worker(monkeypatch):
     inst = VellumInstance("a", Path("/src"))
     calls = []
