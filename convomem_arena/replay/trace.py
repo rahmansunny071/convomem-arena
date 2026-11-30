@@ -96,6 +96,8 @@ class TurnRecord(BaseModel):
     started_at: float = 0.0
     duration_s: float = 0.0
     error: str | None = None
+    # harness-specific observations (no text), e.g. {"settle_timed_out": true}
+    notes: dict = Field(default_factory=dict)
 
 
 class Component(BaseModel):

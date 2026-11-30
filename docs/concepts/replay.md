@@ -101,6 +101,7 @@ A `TurnRecord` holds:
 | `writes` | what the store actually received (`op`, `item_id`, `text`) |
 | `injections` | memory placed in the model's context: item ids, size in characters, a hash of the text |
 | `started_at`, `duration_s`, `error` | timing, and the error of an `error` turn |
+| `notes` | harness-specific observations without text, for example Vellum's `trace_id` and `settle_timed_out` |
 
 Reading rules: an unterminated last line of `traces.jsonl` (a crash in the middle of a write) is
 skipped even if it parses, and cut before the next append, so a resume sends that turn again; any other malformed line is an error, and so is a turn id

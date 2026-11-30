@@ -29,6 +29,7 @@ convomem-arena/
 │   │   ├── metrics.py          # deterministic call / write metrics, strict and windowed, one-to-one matching
 │   │   ├── rescore.py          # offline rescore, metric registry, metrics.json / summary.json (macro, pooled)
 │   │   ├── cache.py            # content-addressed verdict cache for judge metrics (errors never cached)
+│   │   ├── harnesses/vellum.py # replay through a dedicated Vellum test instance (VellumInstance)
 │   │   └── cli.py              # `python -m convomem_arena.replay`
 │   └── servers/
 │       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module
