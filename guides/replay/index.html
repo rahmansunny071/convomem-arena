@@ -1231,6 +1231,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#end-of-run-probes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-of-run probes
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1255,6 +1266,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Reading results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#retrieval-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrieval metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1797,6 +1825,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#end-of-run-probes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        End-of-run probes
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1821,6 +1860,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Reading results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#retrieval-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrieval metrics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1895,7 +1951,7 @@ assistant under test (a <strong>harness</strong>) and records what happened on e
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span>--harness<span class="w"> </span>&lt;name<span class="w"> </span>or<span class="w"> </span>package.module:Class&gt;<span class="w"> </span><span class="o">[</span>--harness-opt<span class="w"> </span><span class="nv">KEY</span><span class="o">=</span>VALUE<span class="w"> </span>...<span class="o">]</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="o">[</span>--local-root<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--categories<span class="w"> </span>user_facts,changing_facts<span class="o">]</span><span class="w"> </span><span class="o">[</span>--history-size<span class="w"> </span><span class="m">24</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="o">[</span>--out<span class="w"> </span>outputs/replay<span class="w"> </span><span class="p">|</span><span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--smoke<span class="o">]</span><span class="w"> </span><span class="o">[</span>--max-turns<span class="w"> </span>N<span class="o">]</span><span class="w"> </span><span class="o">[</span>--resume<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="o">[</span>--timeout<span class="w"> </span><span class="m">600</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--retries<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--fail-fast<span class="o">]</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="o">[</span>--timeout<span class="w"> </span><span class="m">600</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--retries<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--fail-fast<span class="o">]</span><span class="w"> </span><span class="o">[</span>--probes<span class="w"> </span><span class="p">|</span><span class="w"> </span>--no-probes<span class="o">]</span><span class="w"> </span><span class="o">[</span>--probe-k<span class="w"> </span><span class="m">5</span><span class="o">]</span>
 </code></pre></div>
 <p><code>--harness memory</code> wraps a plain chat model with a memory backend and adds its own flags
 (<code>--backend</code>, <code>--backend-opt</code>, <code>--write-policy</code>, <code>--retrieval</code>, <code>--top-k</code>, <code>--char-budget</code>,
@@ -2102,6 +2158,15 @@ call, as the vellum harness does, so the write metrics can read them; an <code>I
 and a hash only. All of it stays in the run directory, which is never committed. <code>config.json</code>
 records a hash of the prompt preamble in <code>options.harness_info.preamble_hash</code>, so runs made with a
 different preamble are not mistaken for the same harness.</p>
+<h3 id="end-of-run-probes">End-of-run probes<a class="headerlink" href="#end-of-run-probes" title="Permanent link">&para;</a></h3>
+<p>After the last turn a <code>--harness memory</code> run asks the <strong>backend</strong> (not the chat model) every
+labelled question: <code>backend.search(question, k)</code>, with <code>k</code> from <code>--probe-k</code> (default 5). It writes
+<code>probes.jsonl</code> (question id, <code>k</code>, the ranked ids of the hits, an <code>error</code> name if the search
+failed) and <code>snapshot.json</code> (the store's final items) into the run directory, so rescoring needs
+nothing else. <code>--no-probes</code> skips it; <code>--probes</code> insists on it and is an error, before any run directory is
+created, with a harness that has no <code>memory_backend()</code>. A harness opts in by having a <code>memory_backend()</code> method. <code>search</code> must not change
+the store. A run that stopped early (<code>--fail-fast</code>) is not probed. Both files hold text derived
+from ConvoMem rows and stay in the run directory.</p>
 <h2 id="write-a-harness">Write a harness<a class="headerlink" href="#write-a-harness" title="Permanent link">&para;</a></h2>
 <p>A harness is any class with a <code>name</code>, a <code>version</code> and three async methods
 (<code>convomem_arena.replay.driver.Harness</code>):</p>
@@ -2217,6 +2282,43 @@ for "live" misses, while a memory that happens to share common words with a fact
 Read the write numbers as approximate; the judge metrics (#46) exist partly for this.
 <code>labels_excluded_unreplayable</code> and <code>labels_unmatched_evidence</code> count over the whole stream, the
 other counts over the replayed turns. <code>error</code> and <code>skipped</code> turns count as replayed.</p>
+<h3 id="retrieval-metrics">Retrieval metrics<a class="headerlink" href="#retrieval-metrics" title="Permanent link">&para;</a></h3>
+<p>These read what memory handed to the model, not what it stored. They are registered with rescore
+and need no harness.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>injection_recall</code>, <code>injection_needed</code>, <code>injection_hit</code></td>
+<td>For an evidence turn <em>k &gt; 0</em> of a question (multi-evidence, <code>changing_facts</code>), each earlier evidence turn of the same question is a <em>needed fact</em>. It is a hit when the memory text injected for turn <em>k</em> holds at least <code>min_coverage</code> of that fact's terms (the same terms as the write metrics). Recall is hits / needed</td>
+</tr>
+<tr>
+<td><code>probe_recall_facts</code>, <code>probe_recall_&lt;category&gt;</code></td>
+<td>Over <code>user_facts</code>, <code>assistant_facts</code> and <code>changing_facts</code>: the share of questions whose top-<code>k</code> retrieved items together hold at least <code>min_coverage</code> of the answer's key terms. <code>--coverage</code> applies at rescore time. Questions with an evidence turn that was not replayed, a failed search (<code>probe_errors</code>) or no key terms (<code>probe_unscorable</code>) are left out</td>
+</tr>
+<tr>
+<td><code>probe_skipped_rubric</code>, <code>probe_abstention_questions</code></td>
+<td><code>preferences</code> and <code>implicit_connections</code> are judged by rubric, not by a gold string, so they are counted and left out of recall. <code>abstention</code> wants nothing relevant retrieved, so it is counted and never scored as recall</td>
+</tr>
+<tr>
+<td><code>injection_size_mean</code>, <code>injection_size_p95</code>, <code>injection_size_max</code>, <code>injection_chars_total</code>, <code>injection_items_mean</code>, <code>injection_turns</code></td>
+<td>Characters (and items) injected per replayed turn that recorded an injection; p95 is nearest-rank. Compare backends at equal recall</td>
+</tr>
+</tbody>
+</table>
+<p>Limits: injection recall is an <strong>approximation</strong>. It only measures the turns the dataset lets us
+label (a later statement of a fact that needs an earlier one), says nothing about other turns, and
+matches whole words without stemming. The trace keeps only item ids for an injection, so the
+injected text is rebuilt from the text the store was sent before that turn, then from
+<code>snapshot.json</code>; ids that resolve to neither (for example Vellum's concept pages) are counted in
+<code>injection_unresolved_items</code> and contribute no text, so recall there reads low. Probe recall
+needs <code>probes.jsonl</code> and <code>snapshot.json</code>; without them it is <code>null</code>. <code>injection_size_p95</code> and
+<code>_max</code> are not pooled across personas.</p>
 <h2 id="rescore">Rescore<a class="headerlink" href="#rescore" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>rescore<span class="w"> </span>--run-dir<span class="w"> </span>DIR<span class="w"> </span><span class="o">[</span>--window<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--coverage<span class="w"> </span><span class="m">0</span>.6<span class="o">]</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="o">[</span>--judge-model<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-judges<span class="o">]</span><span class="w"> </span><span class="o">[</span>--cache-dir<span class="w"> </span>DIR<span class="o">]</span>
@@ -2276,7 +2378,7 @@ provisional=..., headline=[...])</code>, so a new metric needs no change to resc
 </tr>
 <tr>
 <td><code>headline</code></td>
-<td><code>call_f1_strict</code>, <code>call_f1_w&lt;N&gt;</code>, <code>write_f1_strict</code>, <code>write_f1_w&lt;N&gt;</code>, <code>false_call_rate</code>, each with the aggregate it uses (<code>macro</code> by default, because personas differ in length)</td>
+<td><code>call_f1_strict</code>, <code>call_f1_w&lt;N&gt;</code>, <code>write_f1_strict</code>, <code>write_f1_w&lt;N&gt;</code>, <code>false_call_rate</code>, <code>injection_recall</code>, <code>injection_size_mean</code>, <code>probe_recall_facts</code>, each with the aggregate it uses (<code>macro</code> by default, because personas differ in length)</td>
 </tr>
 <tr>
 <td><code>provisional</code></td>

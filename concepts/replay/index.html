@@ -1716,6 +1716,14 @@ can be recomputed later without the assistant (<code>convomem_arena.replay.trace
 <td><code>traces.jsonl</code></td>
 <td>one <code>TurnRecord</code> per line, appended and flushed to disk after every turn</td>
 </tr>
+<tr>
+<td><code>probes.jsonl</code></td>
+<td><code>--harness memory</code> only, written after the last turn: one line per labelled question with the ranked ids the backend returned (<code>question_id</code>, <code>k</code>, <code>hit_ids</code>, <code>error</code>). Never committed</td>
+</tr>
+<tr>
+<td><code>snapshot.json</code></td>
+<td><code>--harness memory</code> only: the store's final items (<code>id</code>, <code>text</code>), so rescore can resolve ids to text. Derived from ConvoMem rows: stays in the run directory</td>
+</tr>
 </tbody>
 </table>
 <p>A <code>TurnRecord</code> holds:</p>
