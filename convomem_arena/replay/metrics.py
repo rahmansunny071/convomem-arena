@@ -11,6 +11,8 @@ Every function here is pure: `(stream, records)` in, numbers out. Definitions ar
   earliest first, so one late call can't satisfy two evidence turns.
 - An evidence turn (or fact) left unmatched where the harness *declined* to save is a choice,
   not a timing miss: it leaves the recall denominator and is counted in `*_declined`.
+- A declined turn excuses at most one unmatched target inside its window (one-to-one, earliest
+  first), so a decline next to two misses excuses one.
 - Ratios with an empty denominator are `None`, never 0.
 """
 
@@ -78,6 +80,12 @@ def match_one_to_one(
     return {i: j for j, i in owner.items()}
 
 
+def excused(targets: list[int], declined_at: list[int], window: int) -> set[int]:
+    """Indices of the unmatched targets a declined turn excuses: one declined turn per target,
+    inside the target's window, earliest first."""
+    return set(match_one_to_one(targets, declined_at, window, lambda i, j: True))
+
+
 def fact_terms(turn: Turn, stream: Stream, question_id: str) -> list[str]:
     """The words a stored memory must cover to hold this evidence turn's fact: the answer's key
     terms that the turn states, or, when it states none of them (an earlier value of a changing
@@ -96,6 +104,7 @@ def persona_metrics(
 ) -> dict:
     """Metrics of one persona's run, plus a per-turn match table for debugging."""
     by_id = {r.turn_id: r for r in records}
+    stream_ids = {t.id for t in stream.turns}
     turns = [t for t in stream.turns if t.id in by_id]  # replayed, in stream order
     recs = [by_id[t.id] for t in turns]
     evidence = [i for i, t in enumerate(turns) if t.is_evidence]
@@ -120,6 +129,7 @@ def persona_metrics(
         "call_turns": len(calls),
         "facts": len(facts),
         "writes": len(writes),
+        "records_unknown_turns": sum(r.turn_id not in stream_ids for r in records),
         "suspended_turns": sum(r.status == "suspended" for r in recs),
         "error_turns": sum(r.status == "error" for r in recs),
         "declined_saves": sum(c.declined for r in recs for c in r.memory_calls),
@@ -140,7 +150,8 @@ def persona_metrics(
         # calls
         pairs = match_one_to_one(evidence, calls, w, lambda i, j: True)
         unmatched = [evidence[i] for i in range(len(evidence)) if i not in pairs]
-        declined = [e for e in unmatched if any(e <= d <= e + w for d in declined_at)]
+        excused_at = excused(unmatched, declined_at, w)
+        declined = [e for k, e in enumerate(unmatched) if k in excused_at]
         precision = ratio(len(pairs), len(calls))
         recall = ratio(len(pairs), len(evidence) - len(declined))
         out[f"call_precision_{suffix}"] = precision
@@ -161,9 +172,8 @@ def persona_metrics(
             lambda i, j: coverage(terms[i], writes[j][1].text) >= min_coverage,
         )
         missed = [k for k in range(len(facts)) if k not in wpairs]
-        wdeclined = [
-            k for k in missed if any(fact_pos[k] <= d <= fact_pos[k] + w for d in declined_at)
-        ]
+        excused_at = excused([fact_pos[k] for k in missed], declined_at, w)
+        wdeclined = [k for n, k in enumerate(missed) if n in excused_at]
         precision = ratio(len(wpairs), len(writes))
         recall = ratio(len(wpairs), len(facts) - len(wdeclined))
         out[f"write_precision_{suffix}"] = precision

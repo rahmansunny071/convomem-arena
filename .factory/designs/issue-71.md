@@ -23,7 +23,7 @@ be lower than before where one decline excused several misses), this file.
 ## Decisions
 - Excusing is one-to-one, earliest first. Same-turn-only was rejected: a harness declines on the
   turn after the statement as often as on it.
-- Items 2, 3, 4 (fallback cap, advice terms, one write for two facts) change what a write match
+- Items 2, 3, 4 (fallback cap, advice terms, one write for two facts; now #94) change what a write match
   means: split into a new improvement issue, unchanged here.
 
 ## Open questions
