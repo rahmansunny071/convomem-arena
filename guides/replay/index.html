@@ -2423,7 +2423,11 @@ or the turn's own content words when it states none of them (an earlier value of
 </tr>
 <tr>
 <td><code>call_declined_*</code>, <code>write_declined_*</code></td>
-<td>evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator</td>
+<td>evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator. Each declined turn excuses at most one (earliest first)</td>
+</tr>
+<tr>
+<td><code>records_unknown_turns</code></td>
+<td>records whose turn id is not in the stream (they are not scored; a non-zero count means the traces and stream don't belong together)</td>
 </tr>
 <tr>
 <td><code>declined_saves</code></td>
