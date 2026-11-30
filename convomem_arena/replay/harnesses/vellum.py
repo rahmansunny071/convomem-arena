@@ -8,7 +8,8 @@ Per turn it sends the user text with `vellum message` on the run's conversation 
 finished turn's MLflow trace, then waits until the memory worker is idle (capped by `settle_s`) and
 diffs the instance's memory against the state before the turn:
 
-- memory calls: the trace's `tool.remember` / `tool.recall` / other tool spans;
+- memory calls: the trace's `tool.remember` / `tool.recall` / `tool.delete_memory_page` spans
+  (other tools are not memory and are skipped);
 - writes: new buffer entries and new or changed concept pages, attributed to the turn in which
   they first appear (so a write that lands after the turn's own trace counts for that turn, and one
   that lands later counts for a later turn, which windowed metrics match);
@@ -24,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -33,8 +35,9 @@ from convomem_arena.replay.stream import Turn
 from convomem_arena.replay.trace import Injection, MemoryCall, WriteEvent
 from convomem_arena.vellum_eval.instance import VellumInstance, reply_text
 
-KINDS = {"remember": "write", "recall": "search"}
+KINDS = {"remember": "write", "recall": "search", "delete_memory_page": "delete"}
 ASK_TOOLS = {"ask_question"}
+STATE_FILE = "vellum_state.json"  # memory state after the last turn, under the run's workdir
 
 
 def _sha(text: str) -> str:
@@ -61,10 +64,14 @@ def memory_calls(trace: dict) -> list[MemoryCall]:
         if not name.startswith("tool."):
             continue
         tool = name.removeprefix("tool.")
+        if tool not in KINDS:
+            continue
         inputs = _span_io(span, "mlflow.spanInputs")
-        args = _json(inputs.get("input")) if isinstance(inputs, dict) else None
-        args = args if isinstance(args, dict) else {}
+        raw = _json(inputs.get("input")) if isinstance(inputs, dict) else inputs
+        args = raw if isinstance(raw, dict) else {}
         text = args.get("content") if tool == "remember" else args.get("query")
+        if text is None and isinstance(raw, str):
+            text = raw  # clipped tool input is not valid JSON: keep what was captured
         status = span.get("status") or {}
         code = (
             (status.get("status_code") or status.get("code")) if isinstance(status, dict) else None
@@ -72,7 +79,7 @@ def memory_calls(trace: dict) -> list[MemoryCall]:
         failed = code in {"ERROR", "STATUS_CODE_ERROR"}
         calls.append(
             MemoryCall(
-                kind=KINDS.get(tool, "other"),
+                kind=KINDS[tool],
                 tool=tool,
                 query_or_content=text if isinstance(text, str) else None,
                 error="tool returned an error" if failed else None,
@@ -143,6 +150,7 @@ class VellumHarness:
         self.sleep = sleep
         self.key: str | None = None
         self.state: MemoryState | None = None
+        self.state_file: Path | None = None
 
     def describe(self) -> dict:
         """What `config.json` records about this harness (no secrets, no text)."""
@@ -164,7 +172,30 @@ class VellumHarness:
         else:
             self.instance.wait_healthy()
         self.key = f"convomem-replay:{run.run_id}"  # the same key reattaches on resume
-        self.state = self._state()
+        self.state_file = Path(run.workdir) / STATE_FILE if run.workdir else None
+        # On resume, diff against the state after the last turn, so writes made since a crash
+        # land on the next turn instead of being absorbed into the starting snapshot.
+        saved = self._load_state() if run.resumed else None
+        self.state = saved or self._state()
+
+    def _load_state(self) -> MemoryState | None:
+        if not self.state_file or not self.state_file.exists():
+            return None
+        try:
+            data = json.loads(self.state_file.read_text())
+            buffer, pages = data["buffer"], data["pages"]
+            if isinstance(buffer, list) and isinstance(pages, dict):
+                return MemoryState(
+                    [str(b) for b in buffer], {str(k): str(v) for k, v in pages.items()}
+                )
+        except (OSError, ValueError, KeyError):
+            pass
+        return None
+
+    def _save_state(self) -> None:
+        if self.state_file and self.state:
+            body = json.dumps({"buffer": self.state.buffer, "pages": self.state.pages})
+            self.state_file.write_text(body)
 
     async def start(self, run: RunContext) -> None:
         await asyncio.to_thread(self._start, run)
@@ -190,19 +221,28 @@ class VellumHarness:
             message_id = self.instance.ask(self.key, turn.text)
         except (RuntimeError, OSError) as err:
             raise TransportError(f"message not delivered: {str(err)[-200:]}") from None
+        except subprocess.TimeoutExpired:
+            # The message may have been delivered: a retry would send it twice.
+            raise TurnError("`vellum message` timed out; the message may have been sent") from None
         try:
             trace = self.instance.wait_turn_trace(message_id, timeout_s=self.trace_timeout_s)
         except TimeoutError as err:
             raise TurnError(f"no turn trace: {err}") from None
+        except (OSError, KeyError, ValueError) as err:
+            raise TurnError(f"turn trace not readable: {type(err).__name__}: {err}") from None
         capped, waited = self._settle()
         after = self._state()
-        writes = after.writes_since(self.state)
+        before = self.state
+        writes = after.writes_since(before)
         self.state = after
+        self._save_state()
         # v3 also chooses capability pages (skills/, cli-commands/), which are not memory, and
         # may choose one page for several sections: keep each concept page once.
         chosen = chosen_pages(trace)
-        slugs = list(dict.fromkeys(s for s in chosen if s in after.pages))
-        injected = "\n".join(after.pages[s] for s in slugs)
+        slugs = list(dict.fromkeys(s for s in chosen if s in after.pages or s in before.pages))
+        # The text the turn read is the state before it (a page changed while settling was not
+        # what retrieval saw); a page first seen after the turn falls back to its new text.
+        injected = "\n".join(before.pages.get(s, after.pages.get(s, "")) for s in slugs)
         suspended = asked_the_user(trace)
         return TurnResult(
             reply=reply_text(trace),
@@ -210,7 +250,13 @@ class VellumHarness:
             suspended_reason="asked the user a question" if suspended else None,
             memory_calls=memory_calls(trace),
             writes=writes,
-            injections=[Injection(item_ids=slugs, chars=len(injected), text_hash=_sha(injected))]
+            injections=[
+                Injection(
+                    item_ids=[f"page:{s}" for s in slugs],
+                    chars=len(injected),
+                    text_hash=_sha(injected),
+                )
+            ]
             if slugs
             else [],
             notes={

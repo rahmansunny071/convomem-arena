@@ -107,6 +107,10 @@ def vellum_harness(args: argparse.Namespace) -> Harness:
             "--harness vellum needs --instance (a dedicated, freshly hatched test instance, "
             "never your everyday assistant) and --vellum-source"
         )
+    if args.harness_opt:
+        raise SystemExit(
+            "--harness vellum takes --instance, --baseline and --settle-s, not --harness-opt"
+        )
     instance = VellumInstance(
         args.instance,
         Path(args.vellum_source).expanduser(),

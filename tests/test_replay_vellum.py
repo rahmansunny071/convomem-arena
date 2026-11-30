@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import urllib.error
 
 import pytest
 from test_replay_stream import FIXTURE, PERSONA, FakeSource
 
 from convomem_arena.replay import cli
 from convomem_arena.replay.driver import RunContext, TransportError, replay
-from convomem_arena.replay.harnesses.vellum import VellumHarness
-from convomem_arena.replay.rescore import rescore
+from convomem_arena.replay.harnesses.vellum import VellumHarness, memory_calls
+from convomem_arena.replay.rescore import RescoreContext, rescore
+from convomem_arena.replay.retrieval_metrics import injection_metrics
 from convomem_arena.replay.stream import load_stream
 from convomem_arena.replay.trace import Component, RunConfig, RunDir
 
@@ -71,6 +74,8 @@ class FakeInstance:
         step = self.steps.pop(0) if self.steps else {}
         if step.get("undelivered"):
             raise RuntimeError("message not accepted")
+        if step.get("ask_timeout"):
+            raise subprocess.TimeoutExpired("vellum message", 300)
         self.current = step
         self.buffer += step.get("buffer", [])
         self.pages.update(step.get("pages", {}))
@@ -79,6 +84,8 @@ class FakeInstance:
         return f"msg-{len(self.calls)}"
 
     def wait_turn_trace(self, message_id, timeout_s=900):
+        if self.current.get("mlflow_error"):
+            raise self.current["mlflow_error"]
         if self.current.get("no_trace"):
             raise TimeoutError(f"no turn trace for {message_id}")
         return {
@@ -172,14 +179,13 @@ def test_calls_writes_and_injections_are_mapped(stream, tmp_path):
     assert kinds == [
         ("search", "recall", "shop"),
         ("write", "remember", "Shop is Aether Pets"),
-        ("other", "web_search", None),
     ]
     assert [(w.op, w.item_id) for w in first.writes] == [
         ("add", first.writes[0].item_id),
         ("add", "page:people/me"),
     ]
     assert first.writes[0].text == "Shop is Aether Pets"
-    assert first.injections[0].item_ids == ["people/me"]
+    assert first.injections[0].item_ids == ["page:people/me"]
     assert first.injections[0].chars == len("Owns a pet shop.")
     assert first.notes["non_memory_pages_chosen"] == 1
     assert first.notes["settle_timed_out"] is False and first.notes["trace_id"]
@@ -318,3 +324,118 @@ def test_only_capability_pages_chosen_is_no_injection(stream, tmp_path):
     first = records(tmp_path / "r")[0]
     assert first.injections == []
     assert first.notes["non_memory_pages_chosen"] == 2
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"ask_timeout": True},
+        {"mlflow_error": urllib.error.URLError("connection refused")},
+        {"mlflow_error": urllib.error.HTTPError("http://x", 500, "boom", {}, None)},
+        {"mlflow_error": KeyError("experiment")},
+        {"mlflow_error": json.JSONDecodeError("bad", "", 0)},
+    ],
+)
+def test_command_and_mlflow_failures_end_one_turn_not_the_run(stream, tmp_path, step):
+    inst = FakeInstance([step, {}])
+    summary = run(harness_for(inst), stream, tmp_path / "r")
+    first = records(tmp_path / "r")[0]
+    assert first.status == "error" and first.error
+    assert summary.sent == len(stream.turns) and summary.errors == 1
+    assert len(inst.keys) == 1 and inst.steps == []  # not retried: it would send twice
+
+
+def test_injection_text_is_the_state_before_the_turn_and_ids_resolve(stream, tmp_path):
+    steps = [
+        {"pages": {"people/me": "Owns a pet shop."}},
+        {"spans": [retrieve_span("people/me")], "pages": {"people/me": "Owns a pet shop. Extra."}},
+    ]
+    inst = FakeInstance(steps)
+    run(harness_for(inst), stream, tmp_path / "r")
+    second = records(tmp_path / "r")[1]
+    injection = second.injections[0]
+    assert injection.item_ids == ["page:people/me"]
+    assert injection.chars == len("Owns a pet shop.")
+    assert [w.item_id for w in second.writes] == ["page:people/me"]
+    out = injection_metrics(stream, records(tmp_path / "r"), RescoreContext())["metrics"]
+    assert out["injection_unresolved_items"] == 0 and out["injection_size_mean"] > 0
+
+
+def test_a_clipped_tool_input_keeps_its_raw_text():
+    clipped = '{"content": "Shop is Aether Pe'
+    span = {
+        "name": "tool.remember",
+        "attributes": {"mlflow.spanInputs": json.dumps({"input": clipped})},
+    }
+    (call,) = memory_calls({"spans": [span]})
+    assert call.kind == "write" and call.query_or_content == clipped
+
+
+def test_only_memory_tools_are_recorded_and_page_delete_is_a_delete():
+    spans = [tool_span("web_search", q="x"), tool_span("delete_memory_page", slug="a")]
+    assert [(c.kind, c.tool) for c in memory_calls({"spans": spans})] == [
+        ("delete", "delete_memory_page")
+    ]
+
+
+def test_a_resume_attributes_writes_made_since_the_crash(stream, tmp_path):
+    inst = FakeInstance([{"buffer": ["first"]}])
+    harness = harness_for(inst)
+    ctx = RunContext("r1", tmp_path, tmp_path, stream, None)
+    asyncio.run(harness.start(ctx))
+    asyncio.run(harness.send(stream.turns[0]))
+    inst.buffer.append("written after the last turn")  # a late job, then the crash
+    again = harness_for(inst)
+    asyncio.run(again.start(RunContext("r1", tmp_path, tmp_path, stream, None, resumed=True)))
+    inst.steps.append({})
+    result = asyncio.run(again.send(stream.turns[1]))
+    assert [w.text for w in result.writes] == ["written after the last turn"]
+
+
+def test_a_resume_without_saved_state_snapshots_afresh(stream, tmp_path):
+    inst = FakeInstance([])
+    inst.buffer = ["old"]
+    harness = harness_for(inst)
+    asyncio.run(harness.start(RunContext("r1", tmp_path, tmp_path, stream, None, resumed=True)))
+    inst.steps.append({})
+    assert asyncio.run(harness.send(stream.turns[0])).writes == []
+
+
+def test_cli_refuses_harness_opt_for_vellum():
+    with pytest.raises(SystemExit, match="--harness-opt"):
+        cli.main(
+            [
+                "run",
+                "--persona",
+                "me",
+                "--local-root",
+                str(FIXTURE),
+                "--harness",
+                "vellum",
+                "--instance",
+                "x",
+                "--vellum-source",
+                "/nonexistent",
+                "--harness-opt",
+                "a=b",
+            ]
+        )
+
+
+@pytest.mark.parametrize(
+    ("out", "ok"),
+    [
+        ("Message accepted (id: 123e4567-e89b-12d3-a456-426614174000)", True),
+        ("Message rejected (id: 123e4567-e89b-12d3-a456-426614174000)", False),
+    ],
+)
+def test_ask_fails_fast_on_a_rejected_message(tmp_path, monkeypatch, out, ok):
+    from convomem_arena.vellum_eval.instance import VellumInstance
+
+    inst = VellumInstance("x", tmp_path)
+    monkeypatch.setattr(VellumInstance, "vellum", lambda self, *a, **k: out)
+    if ok:
+        assert inst.ask("k", "hi") == "123e4567-e89b-12d3-a456-426614174000"
+    else:
+        with pytest.raises(RuntimeError, match="not accepted"):
+            inst.ask("k", "hi")
