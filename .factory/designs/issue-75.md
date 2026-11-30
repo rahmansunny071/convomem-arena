@@ -31,3 +31,12 @@ None. (Defaults: skip non-memory tools; a timed-out or failed trace read is not 
 
 ## Size estimate
 M
+
+## Outcome
+Merged via PR #100. Review (Opus): no blockers. No path sends a message twice or drops a turn;
+a run dir from main with no state file resumes from a fresh snapshot, and old injection ids rescore
+(as unresolved). Small deviations from this plan: the rejected-`ask` test is in
+`tests/test_replay_vellum.py`, and the id-resolution test calls `injection_metrics` directly rather
+than going through `rescore`. Four improvements filed as #101 (state saved before the record is
+appended, non-atomic state write, harness version not bumped for the new ids, baseline pages
+unresolved). Memory config keys in `config.json` need a maintainer rule: #99.
