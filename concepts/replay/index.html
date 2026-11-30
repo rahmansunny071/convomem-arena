@@ -1681,15 +1681,21 @@ that question's evidence messages, which orders the values of a changing fact.</
 </tr>
 <tr>
 <td><code>unmatched_evidence</code></td>
-<td>evidence messages that match no message of the question's conversations.</td>
+<td>evidence messages that match no message of the question's conversations under the matching rule below (including short evidence found only inside a longer turn, and evidence not found on its stated speaker's side).</td>
 </tr>
 </tbody>
 </table>
-<p>Two copies of an evidence conversation with the same id but different messages are an error,
-since the turn ids would no longer say which copy was replayed.</p>
+<p>An evidence message is matched to a user turn of its question's conversations by equality after
+normalising (case, punctuation, spacing). Evidence of three or more words may also match inside a
+longer turn, on whole-word boundaries; shorter evidence must match exactly, or it is counted in
+<code>unmatched_evidence</code>. When the data states a <code>User</code> or <code>Assistant</code> evidence speaker (<code>message_evidences[].speaker</code>),
+it decides whether the message is looked for among user turns or assistant messages.</p>
+<p>A conversation without an <code>id</code> is an error, since turn ids are built from it. Two copies of an
+evidence conversation with the same id but different messages are an error, since the turn ids would no longer say which copy was replayed.</p>
 <h2 id="inspect-a-stream">Inspect a stream<a class="headerlink" href="#inspect-a-stream" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>convomem_arena.replay<span class="w"> </span>stream<span class="w"> </span>--persona<span class="w"> </span>Financial_Advisor<span class="w"> </span>--split<span class="w"> </span>dev<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="o">[</span>--local-root<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--categories<span class="w"> </span>user_facts,changing_facts<span class="o">]</span><span class="w"> </span><span class="o">[</span>--history-size<span class="w"> </span><span class="m">24</span><span class="o">]</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="o">[</span>--local-root<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--categories<span class="w"> </span>user_facts,changing_facts<span class="o">]</span><span class="w"> </span><span class="o">[</span>--per-category<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--max-evidence<span class="w"> </span><span class="m">2</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="o">[</span>--history-size<span class="w"> </span><span class="m">24</span><span class="o">]</span><span class="w"> </span><span class="o">[</span>--seed<span class="w"> </span><span class="m">0</span><span class="o">]</span>
 </code></pre></div>
 <p>prints counts (turns, evidence turns, questions, unreplayable and unmatched evidence, the stream
 hash) as JSON, never conversation text.</p>
