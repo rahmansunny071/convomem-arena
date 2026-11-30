@@ -304,7 +304,8 @@ or the turn's own content words when it states none of them (an earlier value of
 | `*_strict` | a call or write matches only on the evidence turn itself |
 | `*_w<N>` | it may land up to N turns later (default `w2`). Both are always reported side by side |
 | `call_matched_*`, `write_matched_*` | the numerators, for pooling across personas |
-| `call_declined_*`, `write_declined_*` | evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator |
+| `call_declined_*`, `write_declined_*` | evidence turns or facts left unmatched where the assistant declined to save inside the window: a choice, not a late save, so they leave the recall denominator. Each declined turn excuses at most one (earliest first) |
+| `records_unknown_turns` | records whose turn id is not in the stream (they are not scored; a non-zero count means the traces and stream don't belong together) |
 | `declined_saves` | memory calls marked `declined` |
 | `false_call_turns`, `false_call_rate` | filler turns that are call turns (a write or update that wasn't declined); rate over F |
 | `over_call_turns`, `over_call_rate` | filler turns with any memory call (`search`, `write`, `update` or `delete`, not declined; `other` tool calls don't count); rate over F |

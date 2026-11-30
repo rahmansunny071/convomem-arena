@@ -231,3 +231,54 @@ def test_two_facts_one_late_consolidated_write_and_one_later():
     ]
     m = persona_metrics(s, recs)["metrics"]
     assert m["write_matched_w2"] == 2 and m["write_recall_w2"] == 1.0
+
+
+def declined_call() -> MemoryCall:
+    return MemoryCall(kind="write", tool="remember", declined=True)
+
+
+def test_windowed_decline_excuses_a_miss_strict_does_not():
+    s = make_stream(TEXTS, EVIDENCE)
+    recs = records_with(s, {1: [write()], 6: [declined_call()]})
+    m = persona_metrics(s, recs)["metrics"]
+    assert m["call_declined_strict"] == 0 and m["call_recall_strict"] == 0.5
+    assert m["call_declined_w2"] == 1 and m["call_recall_w2"] == 1.0
+
+
+def test_one_decline_excuses_one_miss_not_two():
+    s = make_stream(
+        ["a", "My shop is Aether Pets.", "I live in Denver now.", "ok", "ok"], {1: "q1", 2: "q2"}
+    )
+    recs = [rec(s, i, *([declined_call()] if i == 3 else [])) for i in range(5)]
+    m = persona_metrics(s, recs)["metrics"]
+    assert m["call_declined_w2"] == 1 and m["call_recall_w2"] == 0.0
+    assert m["write_declined_w2"] == 1
+
+
+def test_a_decline_outside_every_window_excuses_nothing():
+    s = make_stream(TEXTS, EVIDENCE)
+    recs = records_with(s, {4: [declined_call()]})
+    m = persona_metrics(s, recs)["metrics"]
+    assert m["call_declined_w2"] == 0 and m["write_declined_w2"] == 0  # windows are [1, 3], [5, 7]
+
+
+def test_fallback_terms_are_the_turns_own_words():
+    texts = ["I moved to Boston last spring.", "ok", "ok"]
+    s = make_stream(texts, {0: "q2"})  # answer "You live in Denver." is not stated by the turn
+    recs = [
+        rec(s, 0, write(), writes=[WriteEvent(text="moved to Boston last spring")]),
+        rec(s, 1),
+        rec(s, 2),
+    ]
+    assert persona_metrics(s, recs)["metrics"]["write_recall_strict"] == 1.0
+    recs[0] = rec(s, 0, write(), writes=[WriteEvent(text="Denver")])
+    assert persona_metrics(s, recs)["metrics"]["write_recall_strict"] == 0.0
+
+
+def test_records_outside_the_stream_are_counted():
+    s = make_stream(TEXTS, EVIDENCE)
+    recs = records_with(s, {})
+    assert persona_metrics(s, recs)["metrics"]["records_unknown_turns"] == 0
+    stray = recs[0].model_copy(update={"turn_id": "other/c/0"})
+    m = persona_metrics(s, [*recs, stray])["metrics"]
+    assert m["records_unknown_turns"] == 1 and m["turns_replayed"] == len(TEXTS)
