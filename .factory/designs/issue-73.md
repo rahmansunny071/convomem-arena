@@ -16,7 +16,10 @@ Coverage test also asserts a metric differs; pooled test with a declined save ag
 
 ## Decisions
 - Null-error verdicts are cacheable: `{"error": null}` means no error.
-- Duplicate-persona refusal deferred: repeat runs of one persona may be legitimate.
+- Duplicate-persona refusal deferred to #97: repeat runs of one persona may be legitimate.
 
 ## Open questions
 None.
+
+## Outcome
+Built as planned. The duplicate-persona item is #97. Test count 403.

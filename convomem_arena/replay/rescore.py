@@ -177,6 +177,15 @@ def macro(rows: list[dict]) -> tuple[dict, dict]:
     return means, skipped
 
 
+def _check_owner(path: Path, run_ids: list[str]) -> None:
+    """Refuse to overwrite a result file that was written for other runs."""
+    if not path.exists():
+        return
+    previous = json.loads(path.read_text("utf-8")).get("run_ids")
+    if previous != run_ids:
+        raise RunDirError(f"{path} belongs to other runs: {previous}; delete it to start over")
+
+
 _SHARED = ("harness", "backend", "write_policy", "retrieval_mode")
 
 
@@ -192,6 +201,8 @@ def rescore(
 ) -> tuple[dict, dict]:
     """Recompute the metrics of the run(s) under `path`; write and return
     (`metrics.json`, `summary.json`)."""
+    if window < 0:
+        raise ValueError(f"window must be 0 or more, not {window}")
     root = Path(path)
     runs = find_runs(root)
     loaded = [load_run(r) for r in runs]
@@ -204,10 +215,8 @@ def rescore(
 
     run_ids = sorted(c.run_id for c in configs)
     metrics_path = root / METRICS_FILE
-    if metrics_path.exists():
-        previous = json.loads(metrics_path.read_text("utf-8")).get("run_ids")
-        if previous != run_ids:
-            raise RunDirError(f"{metrics_path} belongs to other runs: {previous}")
+    _check_owner(metrics_path, run_ids)
+    _check_owner(root / SUMMARY_FILE, run_ids)
 
     ctx = RescoreContext(
         window=window,

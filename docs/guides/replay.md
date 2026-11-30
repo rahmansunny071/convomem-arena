@@ -358,8 +358,8 @@ recomputes every metric from the files of a run, **without the harness**, and wr
 `metrics.json` and `summary.json` into `DIR`. `DIR` is one run directory, or a folder whose
 sub-folders are run directories (one per persona) made with the same harness, backend, write
 policy and retrieval mode. It checks that the manifest's turns still hash to the recorded
-`stream_hash`, never changes `traces.jsonl`, and refuses to overwrite a `metrics.json` written for
-other runs. Change `--window` or `--coverage` and run it again: the traces stay as they are.
+`stream_hash`, never changes `traces.jsonl`, and refuses to overwrite a `metrics.json` or `summary.json` written for
+other runs (the error names the file to delete to start over). `--window` must be 0 or more. Change `--window` or `--coverage` and run it again: the traces stay as they are.
 
 With no judge metrics or with `--no-judges`, rescore makes no network calls and
 the same inputs give a byte-identical `metrics.json`.
@@ -374,13 +374,16 @@ Aggregates only, never text (schema 1):
 
 | Field | Meaning |
 |---|---|
+| `schema` | the summary format version (1) |
+| `run_ids` | the `run_id` of every run scored, sorted; a `metrics.json` or `summary.json` with other ids is never overwritten |
 | `harness`, `backend`, `write_policy`, `retrieval_mode` | what was run |
 | `oracle` | `true` for the `labelled_turns` write policy, which writes only on turns known to hold facts: its call scores are trivially high, so it is never ranked |
 | `smoke` | any of the runs was a smoke run |
 | `window`, `min_coverage` | the matching parameters |
 | `judge_models` | judge models used, if any |
 | `counts` | personas, replayed turns, evidence turns, suspended and error turns |
-| `macro` | per-persona mean of every ratio; personas where it is `null` are skipped and counted in `macro_skipped_personas` |
+| `macro` | per-persona mean of every ratio; personas where it is `null` are skipped |
+| `macro_skipped_personas` | for each ratio, how many personas were skipped because it was `null` |
 | `pooled` | the same ratios computed over all personas together (sum of numerators over sum of denominators) |
 | `headline` | `call_f1_strict`, `call_f1_w<N>`, `write_f1_strict`, `write_f1_w<N>`, `false_call_rate`, `injection_recall`, `injection_size_mean`, `probe_recall_facts`, each with the aggregate it uses (`macro` by default, because personas differ in length) |
 | `provisional` | metrics that are registered as provisional, or whose `judge_prompts` include a prompt listed in `provisional.json` for the judge model in use (see "Judge robustness") |

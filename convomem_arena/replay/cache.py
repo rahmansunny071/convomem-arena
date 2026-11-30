@@ -22,6 +22,10 @@ def cache_key(prompt_version: str, judge_model: str, item_id: str, prompt: str) 
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _is_error(verdict: dict) -> bool:
+    return bool(verdict.get("error"))
+
+
 class VerdictCache:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
@@ -34,10 +38,10 @@ class VerdictCache:
             data = json.loads(self._path(key).read_text("utf-8"))
         except (OSError, ValueError):
             return None
-        return data if isinstance(data, dict) and "error" not in data else None
+        return data if isinstance(data, dict) and not _is_error(data) else None
 
     def put(self, key: str, verdict: dict) -> None:
-        if verdict.get("error"):
+        if _is_error(verdict):
             return  # errors are never cached
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
