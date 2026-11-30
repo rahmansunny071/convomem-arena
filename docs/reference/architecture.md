@@ -27,6 +27,8 @@ convomem-arena/
 │   │   ├── trace.py            # TurnRecord, RunConfig, run directory (config, manifest, traces.jsonl)
 │   │   ├── driver.py           # Harness protocol, replay loop (suspended turns, retries, resume), ScriptedHarness
 │   │   ├── metrics.py          # deterministic call / write metrics, strict and windowed, one-to-one matching
+│   │   ├── rescore.py          # offline rescore, metric registry, metrics.json / summary.json (macro, pooled)
+│   │   ├── cache.py            # content-addressed verdict cache for judge metrics (errors never cached)
 │   │   └── cli.py              # `python -m convomem_arena.replay`
 │   └── servers/
 │       └── memory.py           # MemoryToolset (MCP): BM25 index, search/read/list tools; runnable as a module

@@ -11,8 +11,9 @@ from pathlib import Path
 
 from convomem_arena.data import HubSource, LocalSource, Source
 from convomem_arena.replay.driver import EchoHarness, Harness, replay
+from convomem_arena.replay.rescore import rescore
 from convomem_arena.replay.stream import Stream, load_stream, persona_stem
-from convomem_arena.replay.trace import Component, RunConfig
+from convomem_arena.replay.trace import Component, RunConfig, RunDirError
 from convomem_arena.vellum_eval.run import arena_version, parse_categories, pick_persona
 
 HARNESSES = {"echo": EchoHarness}
@@ -119,6 +120,21 @@ def cmd_run(args: argparse.Namespace) -> None:
     print(json.dumps(summary.as_dict(), indent=1))
 
 
+def cmd_rescore(args: argparse.Namespace) -> None:
+    try:
+        _, summary = rescore(
+            args.run_dir,
+            window=args.window,
+            min_coverage=args.coverage,
+            judges=not args.no_judges and bool(args.judge_model),
+            judge_model=args.judge_model,
+            cache_dir=args.cache_dir,
+        )
+    except (RunDirError, ValueError) as err:
+        raise SystemExit(str(err)) from None
+    print(json.dumps({"counts": summary["counts"], "headline": summary["headline"]}, indent=1))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m convomem_arena.replay")
     sub = p.add_subparsers(dest="command", required=True)
@@ -148,6 +164,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--retries", type=int, default=2, help="retries after a transport error")
     run.add_argument("--fail-fast", action="store_true", help="stop at the first failed turn")
     run.set_defaults(func=cmd_run)
+
+    score = sub.add_parser("rescore", help="recompute every metric from run directories, offline")
+    score.add_argument("--run-dir", required=True, help="a run directory or a folder of them")
+    score.add_argument("--window", type=int, default=2, help="turns a late call may lag")
+    score.add_argument("--coverage", type=float, default=0.6, help="share of a fact's terms")
+    score.add_argument("--judge-model", help="judge model for judge metrics, when any exist")
+    score.add_argument("--no-judges", action="store_true", help="skip judge metrics (offline)")
+    score.add_argument("--cache-dir", help="verdict cache (default: <run-dir>/verdicts)")
+    score.set_defaults(func=cmd_rescore)
     return p
 
 
