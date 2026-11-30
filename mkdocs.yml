@@ -88,6 +88,7 @@ nav:
           - Data quality: quality/data-quality.md
           - Judge robustness: quality/judge-robustness.md
   - Guides:
+      - "Worked example: your own dataset": guides/worked-example.md
       - Running evaluations: guides/running-evaluations.md
       - Reading results: guides/reading-results.md
       - Use a Vellum assistant as the model: guides/vellum-as-model.md
