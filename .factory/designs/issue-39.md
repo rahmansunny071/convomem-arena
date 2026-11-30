@@ -17,3 +17,7 @@ Built in yolo mode (maintainer's standing OK for lane #34, 2026-11-30).
 - Headline uses macro. `oracle` = `write_policy == "labelled_turns"`.
 - `metrics.json` records `run_ids`; a different set refuses to overwrite.
 - Judges run only with `--judge-model` and without `--no-judges`.
+
+## Implementation notes
+- Review: READY, no blockers. Follow-ups filed as one improvement issue (cache error-key
+  consistency, stronger pooled and coverage tests, docs table rows, negative windows).
