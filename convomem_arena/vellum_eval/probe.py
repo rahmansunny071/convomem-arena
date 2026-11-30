@@ -30,7 +30,8 @@ from convomem_arena.vellum_eval.run import contains_answer
 
 PROBE_SCHEMA = 1
 PROBE_CATEGORIES = ("user_facts", "changing_facts")
-ENTRY = re.compile(r"^- ", re.MULTILINE)
+# A Vellum buffer or archive entry: `- [Mon D, h:mm AM] text`.
+ENTRY = re.compile(r"^- \[[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\] ", re.MULTILINE)
 
 
 class MemoryText:
@@ -105,6 +106,7 @@ def _rate(rows: list[dict], key: str) -> float | None:
 
 def probe_run(run_dir: Path) -> dict:
     """The probe result for one run directory (also written to `probe.json`)."""
+    run_dir = run_dir.resolve()
     plan = EvalPlan.model_validate_json((run_dir / "plan.json").read_text())
     build_file = run_dir / "build.json"
     build = json.loads(build_file.read_text()) if build_file.is_file() else {}
@@ -182,7 +184,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{run_dir}: no plan.json, skipped")
             status = 1
             continue
-        result = probe_run(run_dir)
+        try:
+            result = probe_run(run_dir)
+        except (tarfile.TarError, OSError) as err:
+            print(f"{run_dir}: unreadable snapshot ({type(err).__name__}), skipped")
+            status = 1
+            continue
         (run_dir / "probe.json").write_text(json.dumps(result, indent=1, sort_keys=True))
         if args.print:
             print(json.dumps(result, sort_keys=True))

@@ -42,9 +42,10 @@ def write_bundle(path: Path, files: dict[str, str]) -> Path:
 
 BUNDLE_FILES = {
     "manifest.json": "{}",
-    "workspace/memory/buffer.md": "- the user has a dog named Biscuit\n",
+    "workspace/memory/buffer.md": "- [Nov 1, 9:05 AM] the user has a dog named Biscuit\n- [ ] not an entry\n",
     "workspace/memory/archive/2026-11-01.md": (
-        "- the user has a dog named Biscuit\n- the user moved to Lisbon last spring\n"
+        "- [Nov 1, 9:05 AM] the user has a dog named Biscuit\n"
+        "- [Nov 1, 10:30 PM] the user moved to Lisbon last spring\n"
     ),
     "workspace/memory/concepts/pets.md": "# Pets\n\nThe dog is Biscuit.\n",
     "workspace/memory/concepts/people/owner.md": "# Owner\n\nLikes hiking.\n",
@@ -152,3 +153,11 @@ def test_unsafe_members_are_skipped_and_nothing_is_extracted(tmp_path):
 def test_missing_plan_is_skipped(tmp_path, capsys):
     assert main([str(tmp_path)]) == 1
     assert "no plan.json" in capsys.readouterr().out
+
+
+def test_corrupt_bundle_is_skipped(tmp_path, capsys):
+    bad = tmp_path / "bad.vbundle"
+    bad.write_bytes(b"not a tar")
+    run = make_run(tmp_path, {"snapshot": str(bad)})
+    assert main([str(run)]) == 1
+    assert "unreadable snapshot" in capsys.readouterr().out
