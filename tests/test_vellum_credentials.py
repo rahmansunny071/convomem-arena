@@ -80,9 +80,10 @@ def test_restore_stores_credentials_before_the_worker_restarts(monkeypatch, tmp_
     monkeypatch.setattr(inst, "vellum", lambda *a, **kw: calls.append("restore") or "")
     monkeypatch.setattr(inst, "wait_healthy", lambda: calls.append("healthy"))
     monkeypatch.setattr(inst, "store_credentials", lambda: calls.append("credentials"))
+    monkeypatch.setattr(inst, "_settle", lambda: calls.append("settle"))
     monkeypatch.setattr(inst, "restart_memory_worker", lambda: calls.append("worker"))
     inst.restore(Path("/b/x.vbundle"))
-    assert calls == ["restore", "healthy", "credentials", "worker"]
+    assert calls == ["settle", "restore", "healthy", "credentials", "worker"]
 
 
 def test_cli_refuses_an_open_credential_file(tmp_path):

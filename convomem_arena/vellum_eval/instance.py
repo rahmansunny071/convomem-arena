@@ -164,13 +164,41 @@ class VellumInstance:
         self.vellum("backup", self.name, "--output", str(path), timeout=900)
         return path
 
-    def restore(self, path: Path) -> None:
+    def restore(self, path: Path, retry_wait_s: float = 30) -> None:
+        """Restore a bundle over the instance, once it is up and its memory jobs have settled.
+
+        A restore that races the assistant's own writes to `data/` (first-boot jobs, a daemon still
+        starting) fails with a 5xx; it is retried once after the assistant settles.
+        """
+        self._settle()
         live = self._live_pid_files()
-        self.vellum("restore", self.name, "--from", str(path.expanduser().resolve()), timeout=900)
+        argv = ("restore", self.name, "--from", str(path.expanduser().resolve()))
+        try:
+            self.vellum(*argv, timeout=900)
+        except RuntimeError as err:
+            if "Import failed (5" not in str(err):
+                raise
+            self.log.append(f"restore failed with a server error, retrying once: {str(err)[:120]}")
+            time.sleep(retry_wait_s)
+            self._settle()
+            self.vellum(*argv, timeout=900)
         self._repair_pid_files(live)
         self.wait_healthy()
         self.store_credentials()
         self.restart_memory_worker()
+
+    def _settle(self, idle_timeout_s: float = 120) -> None:
+        """Best effort: wait for the assistant to answer, then for its memory jobs to go idle.
+
+        Never blocks a restore: an assistant that is asleep or slow only delays it."""
+        try:
+            self.wait_healthy(timeout_s=60)
+        except TimeoutError:
+            return
+        try:
+            self.wait_memory_idle(timeout_s=idle_timeout_s)
+        except (TimeoutError, sqlite3.Error, OSError):
+            pass  # a busy or fresh database only delays the restore; it never blocks it
 
     def store_credentials(self) -> None:
         """Store each `credential_files` value in the instance vault.

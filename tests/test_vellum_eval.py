@@ -306,6 +306,7 @@ def test_restore_puts_the_live_pid_files_back(monkeypatch, tmp_path):
 
     monkeypatch.setattr(inst, "vellum", vellum)
     monkeypatch.setattr(inst, "wait_healthy", lambda: None)
+    monkeypatch.setattr(inst, "_settle", lambda: None)
     monkeypatch.setattr(inst, "restart_memory_worker", lambda: None)
     inst.restore(Path("/b/x.vbundle"))
     assert (tmp_path / "vellum.pid").read_text() == me
@@ -328,6 +329,7 @@ def test_restore_restarts_the_memory_worker(monkeypatch):
         return next(status) if a[-1] == "status" else ""
 
     monkeypatch.setattr(inst, "assistant", assistant)
+    monkeypatch.setattr(inst, "_settle", lambda: None)
     inst.restore(Path("/b/x.vbundle"))
     assert calls[0][:2] == ("vellum", "restore") and calls[1] == ("healthy",)
     # after the restore is healthy, the worker restarts so it opens the restored databases;
@@ -478,3 +480,57 @@ def test_build_resets_the_index_after_restore_and_before_retrospectives(tmp_path
     args.reuse_snapshot = True
     assert stage_build(inst, plan, tmp_path / "run", args)["vector_index"] == "reset"
     assert inst.calls[:2] == ["restore", "reset_vector_index"]
+
+
+def test_restore_settles_first_and_retries_a_server_error_once(monkeypatch, tmp_path):
+    inst = VellumInstance("a", Path("/src"))
+    monkeypatch.setattr(VellumInstance, "workspace", property(lambda self: tmp_path))
+    calls = []
+    monkeypatch.setattr(inst, "_settle", lambda: calls.append("settle"))
+    monkeypatch.setattr(inst, "wait_healthy", lambda: None)
+    monkeypatch.setattr(inst, "restart_memory_worker", lambda: None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    answers = iter(
+        [RuntimeError('restore failed (1): Import failed (503): {"status":"starting"}'), ""]
+    )
+
+    def vellum(*a, **kw):
+        calls.append("restore")
+        got = next(answers)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    monkeypatch.setattr(inst, "vellum", vellum)
+    inst.restore(Path("/b/x.vbundle"))
+    assert calls == ["settle", "restore", "settle", "restore"]
+
+    calls.clear()
+    monkeypatch.setattr(
+        inst, "vellum", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("bad bundle"))
+    )
+    with pytest.raises(RuntimeError, match="bad bundle"):
+        inst.restore(Path("/b/x.vbundle"))
+
+
+def test_settle_never_blocks_on_a_busy_or_missing_database(monkeypatch):
+    inst = VellumInstance("a", Path("/src"))
+
+    def asleep(timeout_s):
+        raise TimeoutError("down")
+
+    monkeypatch.setattr(inst, "wait_healthy", asleep)
+    inst._settle()  # an asleep assistant doesn't block the restore
+    monkeypatch.setattr(inst, "wait_healthy", lambda timeout_s: None)
+
+    def busy(timeout_s):
+        raise TimeoutError("still pending")
+
+    monkeypatch.setattr(inst, "wait_memory_idle", busy)
+    inst._settle()
+    monkeypatch.setattr(
+        inst,
+        "wait_memory_idle",
+        lambda timeout_s: (_ for _ in ()).throw(sqlite3.OperationalError("no db")),
+    )
+    inst._settle()
