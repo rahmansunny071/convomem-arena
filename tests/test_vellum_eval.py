@@ -306,6 +306,7 @@ def test_restore_puts_the_live_pid_files_back(monkeypatch, tmp_path):
 
     monkeypatch.setattr(inst, "vellum", vellum)
     monkeypatch.setattr(inst, "wait_healthy", lambda: None)
+    monkeypatch.setattr(inst, "_settle", lambda: None)
     monkeypatch.setattr(inst, "restart_memory_worker", lambda: None)
     inst.restore(Path("/b/x.vbundle"))
     assert (tmp_path / "vellum.pid").read_text() == me
