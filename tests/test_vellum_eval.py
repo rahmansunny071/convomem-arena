@@ -514,7 +514,13 @@ def test_restore_settles_first_and_retries_a_server_error_once(monkeypatch, tmp_
 
 def test_settle_never_blocks_on_a_busy_or_missing_database(monkeypatch):
     inst = VellumInstance("a", Path("/src"))
-    monkeypatch.setattr(inst, "wait_healthy", lambda: None)
+
+    def asleep(timeout_s):
+        raise TimeoutError("down")
+
+    monkeypatch.setattr(inst, "wait_healthy", asleep)
+    inst._settle()  # an asleep assistant doesn't block the restore
+    monkeypatch.setattr(inst, "wait_healthy", lambda timeout_s: None)
 
     def busy(timeout_s):
         raise TimeoutError("still pending")

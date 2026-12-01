@@ -188,8 +188,13 @@ class VellumInstance:
         self.restart_memory_worker()
 
     def _settle(self, idle_timeout_s: float = 120) -> None:
-        """Wait for the assistant to answer, then (best effort) for its memory jobs to go idle."""
-        self.wait_healthy()
+        """Best effort: wait for the assistant to answer, then for its memory jobs to go idle.
+
+        Never blocks a restore: an assistant that is asleep or slow only delays it."""
+        try:
+            self.wait_healthy(timeout_s=60)
+        except TimeoutError:
+            return
         try:
             self.wait_memory_idle(timeout_s=idle_timeout_s)
         except (TimeoutError, sqlite3.Error, OSError):
